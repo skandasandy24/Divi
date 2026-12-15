@@ -206,7 +206,9 @@ public partial class MainWindow
         Animate();
     }
 
+    internal string StateNow => $"scene {_scene}, loose {_loose}, gone {_gone}, away {_away}, animating {_animating}, shown {IsVisible}, view {_view?.Name}, slide {_slide.Value:F0}>{_slide.Target:F0}, drop {_drop.Value:F0}>{_drop.Target:F0}, size {_width.Value:F0}x{_height.Value:F0}";
 #if DEBUG
+    internal bool InPlace => !_scene && !_loose && IsVisible && Math.Abs(_slide.Value) < 1 && Math.Abs(_drop.Value) < 1 && _height.Value > 20;
     internal void PretendAway(TimeSpan time) => _goneAt = Environment.TickCount64 - (long)time.TotalMilliseconds;
 #endif
 

@@ -16,7 +16,7 @@ internal static class DebugShots
 {
     public static bool Run(Application app, string[] args)
     {
-        if (args is not [("--shots" or "--probe" or "--links") and var task, var folder]) return false;
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes") and var task, var folder]) return false;
         Directory.CreateDirectory(folder);
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -28,7 +28,7 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--shots" ? Draw(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
     }
 
     private static async Task Draw(Application app, string folder)
@@ -302,6 +302,82 @@ internal static class DebugShots
         app2.Close();
 
         File.WriteAllText(Path.Combine(folder, "done.txt"), "ok");
+        island.Close();
+        app.Shutdown();
+    }
+
+    /// <summary>Games starting and closing at any moment. Afterwards a message must always bring the island out.</summary>
+    private static async Task Scenes(Application app, string folder)
+    {
+        var settings = new Settings { Design = IslandDesign.Floating, AutoHide = true, OutlineFromAlbum = true, PillSize = 1.05, TextSize = 0.9 };
+        var island = new MainWindow(settings) { IsDemo = true };
+        app.MainWindow = island;
+        island.Show();
+        island.Media.LoadDemo(Cover());
+        var random = new Random(5);
+        var log = new List<string>();
+        int stuck = 0;
+        TaskScheduler.UnobservedTaskException += (_, e) => log.Add("LOST ERROR " + e.Exception);
+        for (int round = 1; round <= 4; round++)
+        {
+            var steps = new List<string>();
+            settings.Design = (IslandDesign)(round % 4);
+            bool gone = false;
+            for (int i = random.Next(1, 6); i > 0 || gone; i--)
+            {
+                int pick = random.Next(gone ? 2 : 5);
+                Task? task = null;
+                if (gone) { if (pick == 0 || i <= 0) { if (random.Next(2) == 0) { island.PretendAway(TimeSpan.FromMinutes(3)); steps.Add("long"); } task = island.ComeBack(); gone = false; steps.Add("back"); } }
+                else if (pick <= 1) { task = island.Leave(new(0, AppKind.Game, "Example Game " + random.Next(2))); gone = true; steps.Add("leave"); }
+                else if (pick == 2) { task = island.Comment(new(0, AppKind.Code, "Example " + random.Next(1000))); steps.Add("comment"); }
+                else if (pick == 3) { island.Media.LoadDemo(Cover(), "Song " + random.Next(99), "Example Artist"); steps.Add("song"); }
+                else { island.SetOpen(true); await Task.Delay(150); island.SetOpen(false); steps.Add("open"); }
+                _ = task?.ContinueWith(t => log.Add($"ERROR in round {round}: {t.Exception!.InnerException}"), TaskContinuationOptions.OnlyOnFaulted);
+                int wait = random.Next(4) switch { 0 => random.Next(60), 1 => random.Next(400), 2 => random.Next(1500), _ => random.Next(6500) };
+                await Task.Delay(wait);
+                steps.Add(wait + " ms");
+            }
+            await Task.Delay(7500);
+            string before = island.StateNow;
+            island.ShowAlert(new Icon("usb", 30), "Example", "Connected", Colors.White, 1.2);
+            await Task.Delay(900);
+            // Numbers can be right while nothing is on the screen, so ask Windows what is there.
+            var dpi = VisualTreeHelper.GetDpi(island);
+            bool seen = Native.WindowAt((int)((island.Left + island.Width / 2) * dpi.DpiScaleX), (int)(25 * dpi.DpiScaleY)) == new System.Windows.Interop.WindowInteropHelper(island).Handle;
+            if (!seen) steps.Add("NOT ON SCREEN");
+            if (!island.InPlace || !seen)
+            {
+                stuck++;
+                log.Add($"STUCK {settings.Design} round {round}: {string.Join(", ", steps)} | before: {before} | now: {island.StateNow}");
+            }
+            await Task.Delay(1200);
+        }
+        log.Add(island.RepairedAt == 0 ? "no needless repairs" : "NEEDLESS REPAIR");
+        for (int way = 0; way < 4; way++)
+        {
+            // Not being drawn only matters while the island is called for.
+            if (way == 3)
+            {
+                island.ShowAlert(new Icon("usb", 30), "Example", "Connected", Colors.White, 9);
+                await Task.Delay(1200);
+            }
+            island.Break(way);
+            long began = Environment.TickCount64;
+            while (Environment.TickCount64 - began < 15_000 && island.RepairedAt < began)
+            {
+                if (way == 1) island.ShowAlert(new Icon("usb", 30), "Example", "Connected", Colors.White, 3);
+                await Task.Delay(250);
+            }
+            log.Add($"broken in way {way}: repaired after {(island.RepairedAt < began ? "NEVER" : $"{island.RepairedAt - began} ms")}");
+            island.ShowAlert(new Icon("usb", 30), "Example", "Connected", Colors.White, 1.2);
+            await Task.Delay(900);
+            log.Add($"  now in place: {island.InPlace}");
+            await Task.Delay(6000);
+        }
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        log.Add($"4 rounds, stuck {stuck}, repairs at {island.RepairedAt}");
+        File.WriteAllLines(Path.Combine(folder, "scenes.txt"), log);
         island.Close();
         app.Shutdown();
     }

@@ -44,6 +44,10 @@ public static class AppWatch
         ("YouTube", AppKind.Video), ("Twitch", AppKind.Video), ("Netflix", AppKind.Show), ("Prime Video", AppKind.Show), ("Hotstar", AppKind.Show),
         ("Disney+", AppKind.Show), ("Crunchyroll", AppKind.Show), ("SonyLIV", AppKind.Show), ("ZEE5", AppKind.Show), ("Hulu", AppKind.Show),
     ];
+    /// <summary>Game stores and launchers. Some sit in a games folder, but nobody is playing yet.</summary>
+    private static readonly string[] Launchers =
+        [@"\Riot Client\", @"\Epic Games\Launcher\", @"\EpicGamesLauncher", @"\GalaxyClient", @"\steam.exe", @"\steamwebhelper.exe", @"\UbisoftConnect.exe", @"\upc.exe",
+         @"\EA Desktop\", @"\Rockstar Games\Launcher\", @"\Battle.net", @"\XboxPcApp.exe", @"\LeagueClient"];
     private static readonly string[] GameFolders =
         [@"\steamapps\common\", @"\Epic Games\", @"\Riot Games\", @"\XboxGames\", @"\GOG Galaxy\Games\", @"\GOG Games\", @"\Ubisoft Game Launcher\games\", @"\EA Games\", @"\Rockstar Games\"];
 
@@ -87,7 +91,7 @@ public static class AppWatch
     /// <summary>In a games folder, or on the list of games that Windows keeps for Game Mode.</summary>
     private static bool IsGame(string path)
     {
-        if (path == "") return false;
+        if (path == "" || Launchers.Any(l => path.Contains(l, StringComparison.OrdinalIgnoreCase))) return false;
         if (GameFolders.Any(f => path.Contains(f, StringComparison.OrdinalIgnoreCase))) return true;
         try
         {

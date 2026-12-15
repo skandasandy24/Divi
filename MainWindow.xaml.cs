@@ -77,7 +77,7 @@ public partial class MainWindow : Window
 
         BuildPages();
 
-        _clock.Tick += (_, _) => { UpdateClock(); WatchApps(); };
+        _clock.Tick += (_, _) => { UpdateClock(); WatchApps(); Repair(); };
         _mouse.Tick += (_, _) => WatchMouse();
         _collapse.Tick += (_, _) =>
         {
@@ -533,6 +533,7 @@ public partial class MainWindow : Window
         if (_animating) return;
         _animating = true;
         _lastFrame = TimeSpan.Zero;
+        _frameAt = Environment.TickCount64;
         CompositionTarget.Rendering += OnFrame;
     }
 
@@ -542,6 +543,7 @@ public partial class MainWindow : Window
         if (now == _lastFrame) return;
         double seconds = _lastFrame == TimeSpan.Zero ? 1.0 / 60 : (now - _lastFrame).TotalSeconds;
         _lastFrame = now;
+        _frameAt = Environment.TickCount64;
 
         seconds = Math.Min(seconds, 0.05);
         _width.Advance(seconds);

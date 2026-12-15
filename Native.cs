@@ -37,6 +37,13 @@ internal static class Native
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
     private static extern int SetWindowLong(IntPtr handle, int index, int value);
 
+    /// <summary>The window that can be seen and clicked at this place.</summary>
+    public static IntPtr WindowAt(int x, int y) => WindowFromPoint((long)y << 32 | (uint)x);
+    /// <summary>Always on top, like the island itself.</summary>
+    public static bool IsOnTop(IntPtr handle) => (GetWindowLong(GetAncestor(handle, 2), ExStyle) & 8) != 0;
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(long point);
+    [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr handle, uint which);
+
     /// <summary>Above other always-on-top windows, without taking focus.</summary>
     public static void PutOnTop(IntPtr handle) => SetWindowPos(handle, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
 
