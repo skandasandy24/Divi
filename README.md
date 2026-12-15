@@ -1,9 +1,28 @@
 # Divi
 
-A Dynamic Island style pill for Windows. WPF and .NET 10.
+A Dynamic Island for Windows. A small pill at the top of the screen shows the time, your music and short alerts, and opens into a control center when you click it.
 
-Build and run: `dotnet run -c Release`
+## What it does
 
-Click the pill to open it, scroll on it to switch pages. Start Divi again to open its app window.
+- Music: cover art, playback buttons and bars that follow the sound
+- Calendar, and a timer you type like on a phone
+- Controls for Wi-Fi, Bluetooth, second screen, microphone, volume and brightness
+- Processor, memory, storage and network at a glance
+- Alerts for the charger, low battery, headphones and USB devices
+- Integrations: Discord, WhatsApp, Claude Code, Codex, VS Code and Antigravity
+- Four designs, with size, transparency and outline settings
+- Steps aside while a game fills the screen
 
-Quit: right-click the pill, then Quit Divi.
+## Build and run
+
+Needs Windows 10 (2004) or newer and the .NET 10 SDK.
+
+    dotnet run -c Release
+
+Click the pill to open it and scroll on it to switch pages. The icon next to the Windows clock opens the Divi app with all settings.
+
+## Privacy
+
+Divi has no account, no tracking and no server of its own. Settings stay in `%APPDATA%\Divi`. Integrations are off until you turn them on and never show what people or agents write. Only the Discord integration goes online, to ask Discord for permission.
+
+Uses Phosphor Icons, see `THIRD-PARTY.txt`.
