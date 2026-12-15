@@ -76,27 +76,34 @@ public partial class MainWindow
         return pages;
     }
 
-    private void BuildTabs()
+    /// <summary>The icon of the page that is showing, between the two arrows.</summary>
+    private void ShowPageIcon()
     {
         var pages = AvailablePages();
         if (!pages.Exists(p => p.Page == _page)) _page = Page.Now;
-        Tabs.Children.Clear();
-        foreach (var (page, icon, name) in pages)
-        {
-            var tab = new ToggleButton
-            {
-                Style = (Style)FindResource("TabButton"), Content = new Icon(icon, 17), ToolTip = name, Tag = page, IsChecked = page == _page,
-            };
-            tab.Click += (_, _) => GoTo(page);
-            Tabs.Children.Add(tab);
-        }
+        var (_, icon, name) = pages.Find(p => p.Page == _page);
+        PageIcon.Kind = icon;
+        PageBox.ToolTip = name;
+        PreviousPage.Visibility = NextPage.Visibility = pages.Count > 1 ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    private void PreviousPage_Click(object sender, RoutedEventArgs e) => Turn(-1);
+    private void NextPage_Click(object sender, RoutedEventArgs e) => Turn(1);
+
+    /// <summary>One page on or back. After the last comes the first again.</summary>
+    internal void Turn(int direction)
+    {
+        var pages = AvailablePages();
+        if (pages.Count < 2) return;
+        GoTo(pages[(pages.FindIndex(p => p.Page == _page) + direction + pages.Count) % pages.Count].Page);
+        SlideIn(PageIcon, 22 * direction, 0);
     }
 
     internal void GoTo(Page page)
     {
         _page = page;
         TimerWheel.StopTyping();
-        foreach (ToggleButton tab in Tabs.Children) tab.IsChecked = (Page)tab.Tag == page;
+        ShowPageIcon();
         PageOpened();
         Refresh();
     }
@@ -115,9 +122,7 @@ public partial class MainWindow
         // One step per flick, so a fast wheel doesn't race through the pages.
         if (!_open || Environment.TickCount64 - _lastWheel < 260) return;
         _lastWheel = Environment.TickCount64;
-        var pages = AvailablePages();
-        int next = pages.FindIndex(p => p.Page == _page) - Math.Sign(e.Delta);
-        if (next >= 0 && next < pages.Count) GoTo(pages[next].Page);
+        Turn(-Math.Sign(e.Delta));
     }
 
     private void PageOpened()

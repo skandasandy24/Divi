@@ -20,7 +20,7 @@ Needs Windows 10 (2004) or newer and the .NET 10 SDK.
 
     dotnet run -c Release
 
-Click the pill to open it and scroll on it to switch pages. The icon next to the Windows clock opens the Divi app with all settings.
+Click the pill to open it and use the arrows or scroll on it to switch pages. The icon next to the Windows clock opens the Divi app with all settings.
 
 ## Privacy
 

@@ -209,7 +209,7 @@ public partial class MainWindow : Window
         if (!_settings.VolumeSlider) _volumeLevel.Leave();
         if (!_settings.BrightnessSlider) _brightnessLevel.Leave();
 
-        BuildTabs();
+        ShowPageIcon();
         UpdateLook();
         Refresh();
         AimAt(_view!);

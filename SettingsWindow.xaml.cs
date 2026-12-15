@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
 
     private static readonly string[] WhatsNew =
     [
+        "One page icon with an arrow on each side. After the last page comes the first again.",
         "A usage page for Claude and Codex: tokens, limits and when they reset",
         "Integrations are short and never show what was written: WhatsApp, Discord calls, Claude Code, Codex, VS Code and Antigravity",
         "USB alerts. Click one to open a drive.",

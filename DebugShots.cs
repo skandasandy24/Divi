@@ -65,8 +65,20 @@ internal static class DebugShots
             await Task.Delay(400);
         }
 
-        // Usage, with made-up numbers.
+        // Once around all pages with the arrows, and one step back.
+        settings.Design = IslandDesign.Notch;
         island.SetOpen(true);
+        island.GoTo(MainWindow.Page.Now);
+        for (int i = 1; i <= 5; i++)
+        {
+            island.Turn(1);
+            if (i == 1) await Shot(island, folder, "T0-sliding", 60);
+            await Shot(island, folder, $"T{i}");
+        }
+        island.Turn(-1);
+        await Shot(island, folder, "T6-back");
+
+        // Usage, with made-up numbers.
         island.GoTo(MainWindow.Page.Usage);
         var soon = DateTime.Today.AddHours(23.99);
         island.ShowUsage(new(2_170_000, 12_600_000, null, null, []));

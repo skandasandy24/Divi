@@ -59,7 +59,7 @@
             </Setter>
         </Style>
 
-        <!-- Page tabs and round switches stand out while on -->
+        <!-- Round switches stand out while on -->
         <Style x:Key="SwitchButton" TargetType="ToggleButton" BasedOn="{StaticResource IconButton}">
             <Setter Property="Background" Value="{StaticResource Tile}" />
             <Setter Property="FontSize" Value="15" />
@@ -70,39 +70,6 @@
                     <Setter Property="Foreground" Value="Black" />
                 </Trigger>
             </Style.Triggers>
-        </Style>
-        <!-- Page tab: the current page is bright with a small dot under it -->
-        <Style x:Key="TabButton" TargetType="ToggleButton">
-            <Setter Property="Focusable" Value="False" />
-            <Setter Property="Width" Value="29" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="Foreground" Value="#99FFFFFF" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Grid Background="Transparent">
-                            <Ellipse x:Name="Light" Fill="{StaticResource Glow}" Opacity="0" Width="29" Height="29" />
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Ellipse x:Name="Dot" Width="4" Height="4" Fill="White" VerticalAlignment="Bottom" Visibility="Hidden" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="White" />
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Light" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" /></Storyboard></BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Light" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22" /></Storyboard></BeginStoryboard>
-                                </Trigger.ExitActions>
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter Property="Foreground" Value="White" />
-                                <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
         </Style>
 
         <!-- Pill with words on it -->
@@ -375,7 +342,13 @@
 
                 <!-- Shared top row of every open page -->
                 <Grid x:Name="Header" Height="30" Margin="0,9,0,0" HorizontalAlignment="Center" VerticalAlignment="Top">
-                    <StackPanel x:Name="Tabs" Orientation="Horizontal" HorizontalAlignment="Left" Margin="12,0,0,0" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="12,0,0,0">
+                        <Button x:Name="PreviousPage" Style="{StaticResource IconButton}" Width="30" Height="30" Content="{local:IconOf caret-left, Size=13}" ToolTip="Previous page" Click="PreviousPage_Click" />
+                        <Grid x:Name="PageBox" Width="34" Height="30" Background="Transparent" ClipToBounds="True">
+                            <local:Icon x:Name="PageIcon" Size="18" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <Button x:Name="NextPage" Style="{StaticResource IconButton}" Width="30" Height="30" Content="{local:IconOf caret-right, Size=13}" ToolTip="Next page" Click="NextPage_Click" />
+                    </StackPanel>
                     <TextBlock x:Name="HeaderClock" FontSize="{DynamicResource HeaderClockFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,12,0">
                         <local:BatteryIcon x:Name="HeaderBatteryIcon" VerticalAlignment="Center" Margin="0,0,6,0" />
