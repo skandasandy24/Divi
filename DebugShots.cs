@@ -1,0 +1,447 @@
+#if DEBUG
+using System.IO;
+using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Divi;
+
+/// <summary>
+/// Test helper, debug builds only. Divi.exe --shots folder draws every state to PNG files with
+/// example data and default settings. It never captures the desktop, reads real songs or networks,
+/// or saves settings.
+/// </summary>
+internal static class DebugShots
+{
+    public static bool Run(Application app, string[] args)
+    {
+        if (args is not [("--shots" or "--probe" or "--links") and var task, var folder]) return false;
+        Directory.CreateDirectory(folder);
+        app.DispatcherUnhandledException += (_, e) =>
+        {
+            File.WriteAllText(Path.Combine(folder, "error.txt"), e.Exception.ToString());
+            Environment.Exit(1);
+        };
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        Start();
+        return true;
+
+        // async void, so a failure reaches the handler above instead of vanishing.
+        async void Start() => await (task == "--shots" ? Draw(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+    }
+
+    private static async Task Draw(Application app, string folder)
+    {
+        var settings = new Settings();
+        var island = new MainWindow(settings) { IsDemo = true };
+        app.MainWindow = island;
+        island.Show();
+
+        island.ShowLevels(0.62, false, 0.8);
+        island.CheckBattery((76, false));
+        island.ShowStats(new(0.23, 7.4, 16, 182, 476, 2_400_000, 180_000));
+        MainWindow.SetTile(island.WifiTile, "Wi-Fi", "Example network", true, true);
+        MainWindow.SetTile(island.BluetoothTile, "Bluetooth", "On", true, true);
+        MainWindow.SetTile(island.ProjectTile, "Project", "Second screen", false, true);
+        MainWindow.SetTile(island.MicTile, "Microphone", "Muted", false, true);
+
+        foreach (var design in Enum.GetValues<IslandDesign>())
+        {
+            settings.Design = design;
+            int n = (int)design;
+            island.Media.ClearDemo();
+            await Shot(island, folder, $"{n}a-idle");
+            island.Media.LoadDemo(Cover());
+            await Shot(island, folder, $"{n}b-music");
+            island.SetOpen(true);
+            island.GoTo(MainWindow.Page.Now);
+            await Shot(island, folder, $"{n}c-player");
+            island.GoTo(MainWindow.Page.Controls);
+            await Shot(island, folder, $"{n}d-controls");
+            island.SetOpen(false);
+            island.ShowAlert(new Icon("headphones", 30), "Headphones (Example headset)", "Connected", Colors.White, 0.9);
+            await Shot(island, folder, $"{n}e-alert");
+            await Task.Delay(400);
+        }
+
+        // Alerts from USB devices and connected apps.
+        settings.Design = IslandDesign.Notch;
+        var alerts = new Action[]
+        {
+            () => island.UsbAlert(["Example USB Mouse"], true), () => island.UsbAlert(["A", "B", "C"], false), () => island.DriveAlert("E:\\"),
+            () => island.EventAlert(new("claude", "answered", "")), () => island.CallAlert("Example User", true),
+            () => island.EventAlert(new("codex", "answered", "")), () => island.EventAlert(new("vscode", "ok", "build")),
+            () => island.EventAlert(new("vscode", "failed", "")), () => island.EventAlert(new("antigravity", "ok", "")),
+            () => island.WhatsAppAlert(new("Example Friend", MessageWatch.Describe("\U0001F4F7 Photo"), "")),
+            () => island.CallAlert("Example User", false),
+            () => island.EventAlert(new("claude", "limit", "5-hour limit, resets 2:40pm")), () => island.EventAlert(new("codex", "answered", "92% of the 5-hour limit used")),
+        };
+        for (int i = 0; i < alerts.Length; i++)
+        {
+            alerts[i]();
+            await Shot(island, folder, $"A{i:00}");
+        }
+        await Task.Delay(5500);
+
+        settings.Clock24 = !settings.Clock24;
+        settings.Design = IslandDesign.Floating;
+        island.Media.ClearDemo();
+        await Shot(island, folder, "3x-clock-idle");
+        island.Media.LoadDemo(Cover());
+        await Shot(island, folder, "3x-clock-music");
+        island.SetOpen(true);
+        island.GoTo(MainWindow.Page.Now);
+        await Shot(island, folder, "3x-clock-player");
+        island.SetOpen(false);
+
+        // Leaving for a game and coming back, as a strip of frames.
+        foreach (var design in new[] { IslandDesign.Notch, IslandDesign.Thread })
+        {
+            settings.Design = design;
+            await Task.Delay(500);
+            _ = island.Leave(new(0, AppKind.Game, "Example Game"));
+            for (int i = 0; i < 12; i++) await Shot(island, folder, $"L{(int)design}-a{i:00}", 12);
+            await Task.Delay(3400);
+            await Shot(island, folder, $"L{(int)design}-b-rest", 10);
+            for (int i = 0; island.IsVisible && i < 90; i++) await Shot(island, folder, $"L{(int)design}-c{i:00}", 12);
+            island.PretendAway(TimeSpan.FromMinutes(42));
+            _ = island.ComeBack();
+            for (int i = 0; i < 14; i++) await Shot(island, folder, $"L{(int)design}-d{i:00}", 12);
+            await Task.Delay(1000);
+            await Shot(island, folder, $"L{(int)design}-e-rest", 10);
+            await Task.Delay(3000);
+            for (int i = 0; i < 22; i++) await Shot(island, folder, $"L{(int)design}-f{i:00}", 12);
+            await Task.Delay(800);
+            await Shot(island, folder, $"L{(int)design}-g-end", 10);
+        }
+
+        settings.Design = IslandDesign.Facet;
+        foreach (var kind in new[] { AppKind.Video, AppKind.Show, AppKind.Code, AppKind.Browser, AppKind.Other })
+        {
+            _ = island.Comment(new(0, kind, $"Example {kind}"));
+            await Shot(island, folder, $"M-{kind}", 1500);
+            if (kind != AppKind.Other) continue;
+            await Task.Delay(3000);
+            for (int i = 0; i < 24; i++) await Shot(island, folder, $"M-z{i:00}", 12);
+            await Shot(island, folder, "M-zz-end");
+        }
+
+        // Song changes: frames of the slide on the open page, then the small island.
+        settings.Design = IslandDesign.Floating;
+        island.Media.LoadDemo(Cover());
+        island.SetOpen(true);
+        island.GoTo(MainWindow.Page.Now);
+        await Shot(island, folder, "4a-before");
+        island.Media.LoadDemo(Wide(), "Example Video With A Much Longer Title Than Fits", "Example Channel");
+        for (int i = 1; i <= 4; i++) await Shot(island, folder, $"4b-slide-{i}", 70);
+        await Shot(island, folder, "4c-after");
+        island.SetOpen(false);
+        await Shot(island, folder, "4d-small");
+        island.Media.LoadDemo(Cover());
+        await Shot(island, folder, "4e-peek");
+        await Task.Delay(2600);
+        await Shot(island, folder, "4f-peek-over");
+        island.Media.LoadDemo(Bright(), "Nearly White Cover", "Example Artist");
+        island.SetOpen(true);
+        await Shot(island, folder, "4g-bright");
+        island.Media.LoadDemo(null, "No Picture Shared", "Example App");
+        await Shot(island, folder, "4h-no-art");
+        island.SetOpen(false);
+
+        settings.Design = IslandDesign.Notch;
+        island.SetOpen(true);
+        island.GoTo(MainWindow.Page.Calendar);
+        await Shot(island, folder, "5a-calendar");
+        island.TimerWheel.StartTyping();
+        foreach (int digit in new[] { 1, 2, 3, 4 })
+        {
+            island.TimerWheel.Type(digit);
+            await Shot(island, folder, $"5a-type-{digit}-rolling", 60);
+            await Shot(island, folder, $"5a-type-{digit}");
+        }
+        File.WriteAllText(Path.Combine(folder, "wheel.txt"), island.TimerWheel.Time.ToString());
+        island.TimerWheel.StopTyping();
+        island.StartTimer(TimeSpan.FromMinutes(25));
+        await Shot(island, folder, "5b-timer");
+        island.GoTo(MainWindow.Page.System);
+        await Shot(island, folder, "5c-system");
+        island.GoTo(MainWindow.Page.Controls);
+        island.ShowProjectRow(true);
+        await Shot(island, folder, "5d-project");
+        island.SetOpen(false);
+        await Shot(island, folder, "5e-music-timer");
+        island.Media.ClearDemo();
+        await Shot(island, folder, "5f-timer-small");
+
+        settings.Transparency = Settings.MaxTransparency;
+        settings.TextSize = Settings.MaxText;
+        settings.PillSize = Settings.MaxPill;
+        island.SetOpen(true);
+        foreach (var page in Enum.GetValues<MainWindow.Page>())
+        {
+            island.GoTo(page);
+            await Shot(island, folder, $"6-big-{page}");
+        }
+        island.Media.LoadDemo(Cover());
+        island.GoTo(MainWindow.Page.Now);
+        await Shot(island, folder, "6-big-Player");
+        island.SetOpen(false);
+
+        // Auto-hide, including an alert that brings the island back.
+        settings.AutoHide = true;
+        island.UpdateAway();
+        await Shot(island, folder, "7a-hidden");
+        settings.HidePeek = true;
+        foreach (var design in Enum.GetValues<IslandDesign>())
+        {
+            settings.Design = design;
+            await Shot(island, folder, $"7a-peek-{design}");
+        }
+        settings.Design = IslandDesign.Notch;
+        island.CheckBattery((76, true));
+        await Shot(island, folder, "7b-hidden-alert");
+
+        var pen = new Pen(new SolidColorBrush(Color.FromArgb(0x50, 255, 255, 255)), 1);
+        var level = new LevelWindow(left: false);
+        level.SetLevel(0.62, "speaker-high");
+        level.Left = level.Top = 0;
+        foreach (var design in Enum.GetValues<IslandDesign>())
+        {
+            foreach (bool atEdge in new[] { false, true })
+            {
+                level.SetLook(Brushes.Black, pen, 1, atEdge, design);
+                level.Appear();
+                if (design == IslandDesign.Facet) await Shot(level, folder, $"8-moving-{atEdge}", 90);
+                await Shot(level, folder, $"8-{design}-{(atEdge ? "right" : "top")}");
+                if (design == IslandDesign.Thread)
+                {
+                    level.Follow(true);
+                    for (int i = 1; i <= 3; i++) await Shot(level, folder, $"8-Thread-opening-{atEdge}-{i}", 25);
+                    await Shot(level, folder, $"8-Thread-open-{atEdge}");
+                }
+                level.Leave();
+                await Task.Delay(300);
+            }
+        }
+        var other = new LevelWindow(left: true) { Left = 0, Top = 0 };
+        other.SetLevel(1);
+        other.SetLook(Brushes.Black, pen, 1, true, IslandDesign.Facet);
+        other.Appear();
+        await Shot(other, folder, "8-Facet-left");
+        other.Close();
+        level.Close();
+
+        var fresh = new Settings();
+        var app2 = new SettingsWindow(island, fresh);
+        app2.Show();
+        for (int i = 0; i < app2.Pages.Children.Count; i++)
+        {
+            app2.Nav.SelectedIndex = i;
+            await Shot(app2, folder, $"9-app-{i}");
+        }
+        app2.Nav.SelectedIndex = 2;
+        app2.DiscordSetup.Visibility = Visibility.Visible;
+        await Shot(app2, folder, "9-discord");
+        app2.PillSlider.Value = 9;
+        app2.TextSlider.Value = 0;
+        File.WriteAllText(Path.Combine(folder, "limits.txt"), $"pill asked 900% got {fresh.PillSize:P0}, text asked 0% got {fresh.TextSize:P0}");
+        app2.Close();
+
+        File.WriteAllText(Path.Combine(folder, "done.txt"), "ok");
+        island.Close();
+        app.Shutdown();
+    }
+
+    /// <summary>Connects and disconnects apps in a copied home folder, never the real one.</summary>
+    private static async Task Links(Application app, string folder)
+    {
+        var log = new List<string>();
+        Connections.Home = folder;
+        foreach (string name in new[] { "claude", "codex" })
+        {
+            string file = Path.Combine(folder, name == "claude" ? ".claude/settings.json" : ".codex/config.toml");
+            string before = File.Exists(file) ? File.ReadAllText(file) : "";
+            log.Add($"{name}: {Connections.State(name)}");
+            log.Add($"{name} on: {await Connections.Set(name, true) ?? "ok"}, twice: {await Connections.Set(name, true) ?? "ok"}, {Connections.State(name)}");
+            if (File.Exists(file)) File.Copy(file, file + ".on", true);
+            log.Add($"{name} off: {await Connections.Set(name, false) ?? "ok"}, {Connections.State(name)}, same as before: {(File.Exists(file) ? File.ReadAllText(file) : "") == before}");
+        }
+        // VS Code reads this, so its extension goes into the copy too.
+        Environment.SetEnvironmentVariable("VSCODE_EXTENSIONS", Path.Combine(folder, ".vscode", "extensions"));
+        log.Add($"vscode: {Connections.State("vscode")}, antigravity: {Connections.State("antigravity")}");
+        log.Add($"vscode on: {await Connections.Set("vscode", true) ?? "ok"}, {Connections.State("vscode")}");
+        log.Add($"vscode off: {await Connections.Set("vscode", false) ?? "ok"}, {Connections.State("vscode")}");
+        string vsix = Path.Combine(folder, "divi.vsix");
+        File.Delete(vsix);
+        Connections.PackExtension(vsix);
+        using (var usb = new UsbWatch(app.Dispatcher))
+        {
+            usb.Changed += (_, _) => log.Add("usb: wrongly reported devices that were already there");
+            usb.Start();
+            await Task.Delay(2500);
+            log.Add($"usb devices found: {usb.Count}");
+        }
+        foreach (string json in new[] { "\"Stop\"", "\"StopFailure\",\"error\":\"server_error\"", "\"StopFailure\",\"error\":\"rate_limit\",\"last_assistant_message\":\"You've hit your 5-hour limit \u00B7 resets 2:40pm (Example/Zone)\"", "\"StopFailure\",\"error\":\"rate_limit\"" })
+            log.Add($"claude: {AppEvents.Read("claude", "{\"hook_event_name\":" + json + "}")?.ToString() ?? "quiet"}");
+        string sessions = Path.Combine(folder, ".codex", "sessions", "2026");
+        Directory.CreateDirectory(sessions);
+        foreach (int percent in new[] { 40, 92, 100 })
+        {
+            File.WriteAllText(Path.Combine(sessions, "rollout-example.jsonl"), "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":" + percent + ".0,\"window_minutes\":300,\"resets_at\":1797400000},\"secondary\":{\"used_percent\":10.0,\"window_minutes\":10080}}}}\n{}\n");
+            log.Add($"codex at {percent}%: {AppEvents.Read("codex", "{\"type\":\"agent-turn-complete\"}")}");
+        }
+        foreach (string text in new[] { "hello there", "\U0001F4F7 Photo", "Example Friend: \U0001F3A5 Video", "\U0001F3A4 Voice message (0:05)", "Missed voice call", "Example Friend: Sticker", "note: buy milk" })
+            log.Add($"whatsapp: {text} -> {MessageWatch.Describe(text)}");
+
+        // A stand-in for Discord, started by the test.
+        var chosen = new Settings { Discord = true, DiscordAppId = " 1234-5678 " };
+        var voice = new DiscordVoice(chosen, app.Dispatcher, "Divi.FakeDiscord", (_, code, proof) => Task.FromResult($"access for {code}, proof {proof.Length >= 43}"));
+        voice.StateChanged += () => log.Add($"discord: {voice.State}");
+        voice.Moved += (who, joined) => log.Add($"discord: {who} {(joined ? "joined" : "left")}");
+        voice.Restart(ask: true);
+        using (var stop = new CancellationTokenSource())
+        {
+            _ = AppEvents.Listen(app.Dispatcher, e => log.Add($"heard: {e}"), stop.Token);
+            File.WriteAllText(Path.Combine(folder, "listening.txt"), "");
+            await Task.Delay(9000);
+            stop.Cancel();
+            voice.Stop();
+        }
+        File.WriteAllLines(Path.Combine(folder, "links.txt"), log);
+        app.Shutdown();
+    }
+
+    /// <summary>Checks the real Windows connections. Nudges volume and brightness and puts them back. Logs no names.</summary>
+    private static async Task Probe(Application app, string folder)
+    {
+        var log = new List<string>();
+        using var audio = new AudioService(app.Dispatcher);
+        int volumeEvents = 0, brightnessEvents = 0;
+        audio.VolumeChanged += () => volumeEvents++;
+        audio.Start();
+        double volume = audio.Volume;
+        bool muted = audio.Muted;
+        if (!muted)
+        {
+            double other = volume > 0.5 ? volume - 0.02 : volume + 0.02;
+            audio.SetVolume(other);
+            await Task.Delay(500);
+            log.Add($"volume {volume:P0} -> {audio.Volume:P0}, events {volumeEvents}");
+            audio.SetVolume(volume);
+            await Task.Delay(500);
+            log.Add($"volume back to {audio.Volume:P0}");
+        }
+        else log.Add("volume is muted, left alone");
+
+        audio.Listening = true;
+        await Task.Delay(1500);
+        double low = 0, high = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            low = Math.Max(low, audio.Level(1));
+            high = Math.Max(high, audio.Level(3));
+            await Task.Delay(50);
+        }
+        log.Add($"sound bars: 300 Hz bar {low:F2}, 2 kHz bar {high:F2}");
+        audio.Listening = false;
+
+        using var brightness = new BrightnessService(app.Dispatcher);
+        brightness.Changed += () => brightnessEvents++;
+        await brightness.StartAsync();
+        double level = brightness.Level;
+        log.Add($"brightness available {brightness.Available}, level {level:P0}");
+        if (brightness.Available)
+        {
+            brightness.Set(level > 0.5 ? level - 0.02 : level + 0.02);
+            await Task.Delay(1500);
+            using (var check = new BrightnessService(app.Dispatcher))
+            {
+                await check.StartAsync();
+                log.Add($"brightness read back {check.Level:P0}");
+                // The second one changes it back; the first should notice, like a keyboard key press.
+                brightnessEvents = 0;
+                check.Set(level);
+                await Task.Delay(2000);
+            }
+            log.Add($"brightness back to {brightness.Level:P0}, outside change noticed {brightnessEvents > 0}");
+        }
+
+        log.Add($"microphone found {audio.MicMuted is not null}");
+        foreach (var kind in new[] { Windows.Devices.Radios.RadioKind.WiFi, Windows.Devices.Radios.RadioKind.Bluetooth })
+            log.Add($"{kind}: {(await QuickControls.FindRadio(kind))?.State.ToString() ?? "not found"}");
+        foreach (var layout in Enum.GetValues<QuickControls.Project>()) log.Add($"project {layout} possible: {QuickControls.CanProject(layout)}");
+        log.Add($"battery {SystemInfo.Battery()}");
+        log.Add($"fullscreen app kind {AppWatch.Find(null, false)?.Kind.ToString() ?? "none"}");
+        var system = new SystemInfo();
+        system.Read();
+        await Task.Delay(1000);
+        log.Add(system.Read().ToString());
+
+        var timer = new Countdown();
+        timer.Start(TimeSpan.FromSeconds(2));
+        string began = timer.Text;
+        timer.TogglePause();
+        await Task.Delay(1000);
+        string paused = timer.Text;
+        timer.TogglePause();
+        await Task.Delay(2100);
+        log.Add($"timer {began} paused {paused} finished {timer.TakeFinished()} only once {!timer.TakeFinished()}");
+
+        File.WriteAllLines(Path.Combine(folder, "probe.txt"), log);
+        app.Shutdown();
+    }
+
+    private static async Task Shot(Window window, string folder, string name, int wait = 700)
+    {
+        await Task.Delay(wait);
+        var root = (FrameworkElement)window.Content;
+        // The brush draws the root with its own scale already applied.
+        var scale = root.LayoutTransform.Value.M11;
+        var size = new Size(root.ActualWidth * scale, root.ActualHeight * scale);
+        var picture = new DrawingVisual();
+        using (var dc = picture.RenderOpen())
+        {
+            var back = window is SettingsWindow ? Color.FromRgb(0x20, 0x20, 0x20) : Color.FromRgb(0x7F, 0xAE, 0xD2);
+            dc.DrawRectangle(new SolidColorBrush(back), null, new Rect(size));
+            dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(size) }, null, new Rect(size));
+        }
+        double dots = window is SettingsWindow ? 96 : 144;
+        var bitmap = new RenderTargetBitmap((int)(size.Width * dots / 96), (int)(size.Height * dots / 96), dots, dots, PixelFormats.Pbgra32);
+        bitmap.Render(picture);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(Path.Combine(folder, name + ".png"));
+        png.Save(file);
+    }
+
+    private static BitmapSource Cover() => Paint(192, 192, dc =>
+    {
+            dc.DrawRectangle(new LinearGradientBrush(Colors.OrangeRed, Colors.DeepPink, 60), null, new Rect(0, 0, 192, 192));
+            dc.DrawEllipse(Brushes.Gold, null, new Point(120, 80), 44, 44);
+    });
+
+    private static BitmapSource Wide() => Paint(341, 192, dc =>
+    {
+        dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x0B, 0x3D, 0x91), Color.FromRgb(0x1F, 0xC8, 0xB4), 20), null, new Rect(0, 0, 341, 192));
+        dc.DrawEllipse(Brushes.White, null, new Point(250, 70), 30, 30);
+        dc.DrawRectangle(Brushes.DarkGreen, null, new Rect(0, 140, 341, 52));
+    });
+
+    private static BitmapSource Bright() => Paint(192, 192, dc =>
+    {
+        dc.DrawRectangle(Brushes.WhiteSmoke, null, new Rect(0, 0, 192, 192));
+        dc.DrawEllipse(Brushes.LightSkyBlue, null, new Point(60, 110), 40, 40);
+    });
+
+    private static BitmapSource Paint(int width, int height, Action<DrawingContext> draw)
+    {
+        var picture = new DrawingVisual();
+        using (var dc = picture.RenderOpen()) draw(dc);
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(picture);
+        bitmap.Freeze();
+        return bitmap;
+    }
+}
+#endif

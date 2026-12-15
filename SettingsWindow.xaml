@@ -1,0 +1,329 @@
+<Window x:Class="Divi.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Divi"
+        Title="Divi" Icon="Assets/Divi.ico" Width="860" Height="640" MinWidth="720" MinHeight="480"
+        WindowStartupLocation="CenterScreen" ThemeMode="Dark" FontSize="14">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Quiet" Color="#A6A6AD" />
+        <SolidColorBrush x:Key="Card" Color="#14FFFFFF" />
+
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,16" />
+        </Style>
+        <Style x:Key="Group" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="2,18,0,8" />
+        </Style>
+        <Style x:Key="Note" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Quiet}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+        <Style x:Key="CardBox" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource Card}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+
+        <!-- A row with a name, an explanation (Tag) and a switch -->
+        <Style x:Key="Switch" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Row" Background="{StaticResource Card}" CornerRadius="8" Padding="16,11" Margin="0,0,0,4"
+                                BorderThickness="1" BorderBrush="Transparent">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
+                                    <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="#9AFFFFFF" />
+                                    <Ellipse x:Name="Knob" Width="12" Height="12" Fill="#D0FFFFFF" HorizontalAlignment="Left" Margin="4,0" />
+                                </Grid>
+                                <StackPanel VerticalAlignment="Center">
+                                    <ContentPresenter />
+                                    <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource Note}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="#1EFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Row" Property="BorderBrush" Value="White" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="White" />
+                                <Setter TargetName="Track" Property="BorderBrush" Value="White" />
+                                <Setter TargetName="Knob" Property="Fill" Value="Black" />
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="210" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <DockPanel Margin="12,18,0,16">
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="10,0,0,14">
+                <Image Source="Assets/Divi.png" Width="30" Height="30" RenderOptions.BitmapScalingMode="HighQuality" />
+                <TextBlock Text="Divi" FontSize="20" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+            <CheckBox x:Name="PreviewBox" DockPanel.Dock="Bottom" Margin="10,0,0,0" Content="Keep the island open" Click="Preview_Click" />
+            <ListBox x:Name="Nav" SelectedIndex="0" SelectionChanged="Nav_Changed" Background="Transparent" BorderThickness="0">
+                <ListBoxItem Content="Appearance" Tag="{local:IconOf palette, Size=18}" />
+                <ListBoxItem Content="Features" Tag="{local:IconOf squares-four, Size=18}" />
+                <ListBoxItem Content="Integrations" Tag="{local:IconOf plugs-connected, Size=18}" />
+                <ListBoxItem Content="Side sliders" Tag="{local:IconOf sliders-horizontal, Size=18}" />
+                <ListBoxItem Content="Behaviour" Tag="{local:IconOf gear, Size=18}" />
+                <ListBoxItem Content="Updates" Tag="{local:IconOf arrows-clockwise, Size=18}" />
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Back" CornerRadius="6" Padding="12,9" Margin="0,1" Background="Transparent"
+                                            BorderThickness="1" BorderBrush="Transparent">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ContentPresenter Content="{TemplateBinding Tag}" Margin="0,0,13,0" VerticalAlignment="Center" />
+                                            <ContentPresenter />
+                                        </StackPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#12FFFFFF" /></Trigger>
+                                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Back" Property="Background" Value="#24FFFFFF" /></Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="White" /></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+            </ListBox>
+        </DockPanel>
+
+        <ScrollViewer x:Name="Scroller" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="28,20,28,24">
+            <Grid x:Name="Pages">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Heading}" Text="Appearance" />
+                    <ListBox x:Name="Designs" Background="Transparent" BorderThickness="0" SelectionChanged="Design_Changed"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Columns="4" /></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Back" CornerRadius="10" Margin="0,0,8,0" Background="{StaticResource Card}"
+                                                    BorderThickness="2" BorderBrush="Transparent" Cursor="Hand">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#22FFFFFF" /></Trigger>
+                                                <Trigger Property="IsSelected" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="White" /></Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
+                    <TextBlock x:Name="DesignNote" Style="{StaticResource Note}" Margin="2,10,0,0" />
+
+                    <TextBlock Style="{StaticResource Group}" Text="Size and transparency" />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding PillSize, StringFormat=P0}" />
+                                <TextBlock Text="Pill size" />
+                            </DockPanel>
+                            <Slider x:Name="PillSlider" Value="{Binding PillSize}" AutomationProperties.Name="Pill size" Margin="0,4,0,12"
+                                    TickFrequency="0.05" IsSnapToTickEnabled="True" LargeChange="0.1" SmallChange="0.05" IsMoveToPointEnabled="True" />
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding TextSize, StringFormat=P0}" />
+                                <TextBlock Text="Text size" />
+                            </DockPanel>
+                            <Slider x:Name="TextSlider" Value="{Binding TextSize}" AutomationProperties.Name="Text size" Margin="0,4,0,12"
+                                    TickFrequency="0.05" IsSnapToTickEnabled="True" LargeChange="0.1" SmallChange="0.05" IsMoveToPointEnabled="True" />
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Transparency, StringFormat=P0}" />
+                                <TextBlock Text="Transparency" />
+                            </DockPanel>
+                            <Slider x:Name="ClearSlider" Value="{Binding Transparency}" AutomationProperties.Name="Transparency" Margin="0,4,0,0"
+                                    TickFrequency="0.05" IsSnapToTickEnabled="True" LargeChange="0.1" SmallChange="0.05" IsMoveToPointEnabled="True" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Style="{StaticResource Group}" Text="Clock" />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <RadioButton x:Name="Clock12Choice" Content="12 hour, like 8:30 PM" />
+                            <RadioButton IsChecked="{Binding Clock24}" Content="24 hour, like 20:30" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Group}" Text="Outline and colour" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Outline}" Content="Thin outline" Tag="A fine line around the island" />
+                    <Border Style="{StaticResource CardBox}" IsEnabled="{Binding Outline}">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding OutlineWidth, StringFormat={}{0:0.0#} px}" />
+                                <TextBlock Text="Outline thickness" />
+                            </DockPanel>
+                            <Slider Value="{Binding OutlineWidth}" Minimum="0.5" Maximum="2" AutomationProperties.Name="Outline thickness" Margin="0,4,0,0"
+                                    TickFrequency="0.25" IsSnapToTickEnabled="True" LargeChange="0.5" SmallChange="0.25" IsMoveToPointEnabled="True" />
+                        </StackPanel>
+                    </Border>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OutlineFromAlbum}" IsEnabled="{Binding Outline}" Content="Colour the outline from the album art" Tag="White when nothing is playing" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlbumTint}" Content="Cover background" Tag="The song cover or video thumbnail, softly blurred behind the music" />
+                    <Button Content="Reset appearance" Margin="0,12,0,0" Click="Reset_Click" />
+                </StackPanel>
+
+                <StackPanel Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Heading}" Text="Features" />
+                    <TextBlock Style="{StaticResource Note}" Margin="2,-8,0,14" Text="Switch off anything you don't use. Its page and alerts disappear from the island." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Music}" Content="Music" Tag="Song, artwork and playback buttons" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SongPeek}" IsEnabled="{Binding Music}" Content="Show new songs" Tag="The small island opens for a moment when the song changes" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SoundBars}" IsEnabled="{Binding Music}" Content="Bars follow the sound" Tag="Measured on this PC only, never recorded. Off shows a calm wave." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Calendar}" Content="Calendar" Tag="A month view" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Timer}" Content="Timer" Tag="Countdown with pause and cancel" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" IsEnabled="{Binding Timer}" Content="Timer sound" Tag="A soft chime when the time is up" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Controls}" Content="Control center" Tag="Wi-Fi, Bluetooth, second screen, microphone, volume and brightness" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SystemStats}" Content="System" Tag="Processor, memory, storage and network" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BatteryAlerts}" Content="Battery alerts" Tag="Charger plugged in or out, and low battery at 20% and 10%" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DeviceAlerts}" Content="Headphone alerts" Tag="When headphones or speakers connect or disconnect" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsbAlerts}" Content="USB alerts" Tag="When a USB device is plugged in or taken out. Click the alert to open a drive." />
+                </StackPanel>
+
+                <StackPanel Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Heading}" Text="Integrations" />
+                    <TextBlock Style="{StaticResource Note}" Margin="2,-8,0,0" Text="Short notes from other apps. What people or agents write is never shown." />
+                    <TextBlock Style="{StaticResource Group}" Text="Chats and calls" />
+                    <CheckBox x:Name="WhatsAppBox" Uid="whatsapp" Style="{StaticResource Switch}" AutomationProperties.Name="WhatsApp" Click="WhatsApp_Click">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                            <local:Icon Kind="whatsapp-logo" Size="18" Foreground="#25D366" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="WhatsApp" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox x:Name="DiscordBox" Uid="discord" Style="{StaticResource Switch}" AutomationProperties.Name="Discord" Click="Discord_Click">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                            <local:Icon Kind="discord-logo" Size="18" Foreground="#7C87FF" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Discord" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </CheckBox>
+                    <Border x:Name="DiscordSetup" Style="{StaticResource CardBox}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="Set up Discord, once" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <TextBlock Style="{StaticResource Note}" Text="Discord only tells an app of your own who joins a call. Making one is free and takes about two minutes." />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" Text="1. Open Discord's page, choose New Application and name it Divi." />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="2. On its OAuth2 page, add this under Redirects, then save:" />
+                            <TextBox x:Name="RedirectBox" IsReadOnly="True" Margin="14,4,0,0" HorizontalAlignment="Left" AutomationProperties.Name="Redirect address" />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="3. Copy the Client ID from the same page, paste it here and connect. Discord then asks if that's OK." />
+                            <TextBox x:Name="DiscordIdBox" Margin="14,4,0,0" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="Discord Client ID" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Content="Open Discord's page" Margin="0,0,8,0" Tag="https://discord.com/developers/applications" Click="Page_Click" />
+                                <Button Content="Connect" Click="DiscordConnect_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Group}" Text="Coding" />
+                    <CheckBox x:Name="ClaudeBox" Uid="claude" Style="{StaticResource Switch}" AutomationProperties.Name="Claude Code" Click="Connect_Click">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                            <local:Icon Kind="sparkle" Size="18" Foreground="#D97757" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Claude Code" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox x:Name="CodexBox" Uid="codex" Style="{StaticResource Switch}" AutomationProperties.Name="Codex" Click="Connect_Click">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                            <local:Icon Kind="robot" Size="18" Foreground="White" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Codex" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox x:Name="VsCodeBox" Uid="vscode" Style="{StaticResource Switch}" AutomationProperties.Name="VS Code" Click="Connect_Click">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                            <local:Icon Kind="code" Size="18" Foreground="#3DA9FC" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="VS Code" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </CheckBox>
+                    <CheckBox x:Name="AntigravityBox" Uid="antigravity" Style="{StaticResource Switch}" AutomationProperties.Name="Antigravity" Click="Connect_Click">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                            <local:Icon Kind="rocket-launch" Size="18" Foreground="#8AB4F8" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock Text="Antigravity" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </CheckBox>
+                    <TextBlock Style="{StaticResource Note}" Margin="2,8,0,0" Text="Switching one on adds a small entry to that app's own settings, or an extension to the editor. Switching it off removes it again. A copy of the settings file is kept next to it first." />
+                </StackPanel>
+
+                <StackPanel Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Heading}" Text="Side sliders" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BrightnessSlider}" Content="Brightness on the left" Tag="Works with built-in laptop screens" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding VolumeSlider}" Content="Volume on the right" Tag="Click the speaker icon to mute" />
+                    <TextBlock Style="{StaticResource Group}" Text="Where they appear" />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <RadioButton x:Name="BesideChoice" Content="Beside the island, coming in from the top" />
+                            <RadioButton IsChecked="{Binding SlidersAtEdges}" Content="At the screen edges, upright, coming in from the sides" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Group}" Text="When they appear" />
+                    <Border Style="{StaticResource CardBox}">
+                        <TextBlock Style="{StaticResource Note}">
+                            <Run Text="When the volume or brightness changes, for example with the keyboard keys." /><LineBreak />
+                            <Run x:Name="RestNote" /><LineBreak />
+                            <Run Text="They leave as soon as the mouse does, or just after you let go of the keys. They stay away while you drag something." />
+                        </TextBlock>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Heading}" Text="Behaviour" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoHide}" Content="Auto-hide" Tag="The island slides away and comes back when the mouse touches the top middle of the screen. Alerts and new songs still appear." />
+                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
+                        <StackPanel IsEnabled="{Binding AutoHide}">
+                            <TextBlock Text="While hidden" Margin="0,0,0,4" />
+                            <RadioButton x:Name="GoneChoice" Content="Disappear completely" />
+                            <RadioButton IsChecked="{Binding HidePeek}" Content="Peek slightly, a thin edge stays in view" />
+                        </StackPanel>
+                    </Border>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideInFullscreen}" Content="Hide during games" Tag="Fullscreen and borderless. Videos, browsers and other apps keep the island." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Greetings}" Content="Say something for fullscreen apps" Tag="The island pops off the roof with a few words, and welcomes you back after a game. Stays quiet for presentations." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideWindowedGames}" IsEnabled="{Binding HideInFullscreen}" Content="Hide for games in a window too" Tag="Only for games that Windows or your game launcher knows" />
+                    <CheckBox x:Name="StartupBox" Style="{StaticResource Switch}" Content="Start with Windows" Tag="Opens Divi when you sign in" Click="Startup_Click" />
+                </StackPanel>
+
+                <StackPanel Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Heading}" Text="Updates" />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock x:Name="VersionText" FontWeight="SemiBold" />
+                            <TextBlock Style="{StaticResource Note}" Text="Automatic updates aren't set up yet, so new versions are installed by hand." />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Group}" Text="What's new" />
+                    <ItemsControl x:Name="News">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource CardBox}"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</Window>

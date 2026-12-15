@@ -1,0 +1,56 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+
+namespace Divi;
+
+internal static class Native
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CursorPoint { public int X, Y; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PowerStatus
+    {
+        public byte AcLine, BatteryFlag, BatteryPercent, SystemStatus;
+        public int BatteryLifeTime, BatteryFullLifeTime;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MemoryStatus
+    {
+        public uint Length, Load;
+        public ulong TotalPhysical, AvailablePhysical, TotalPage, AvailablePage, TotalVirtual, AvailableVirtual, AvailableExtended;
+    }
+
+    private const int ExStyle = -20, ToolWindow = 0x80, NoActivate = 0x08000000;
+
+    /// <summary>Never take focus from the app being used, and stay out of Alt+Tab.</summary>
+    public static void MakeOverlay(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        SetWindowLong(handle, ExStyle, GetWindowLong(handle, ExStyle) | NoActivate | ToolWindow);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(IntPtr handle, int index);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    private static extern int SetWindowLong(IntPtr handle, int index, int value);
+
+    /// <summary>Above other always-on-top windows, without taking focus.</summary>
+    public static void PutOnTop(IntPtr handle) => SetWindowPos(handle, -1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr handle);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out CursorPoint point);
+    [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] public static extern bool LockWorkStation();
+    [DllImport("user32.dll")] public static extern int SetDisplayConfig(uint paths, IntPtr pathArray, uint modes, IntPtr modeArray, uint flags);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = CharSet.Unicode)]
+    public static extern IntPtr SendMessageTimeout(IntPtr handle, uint message, IntPtr w, string l, uint flags, uint timeout, out IntPtr result);
+    [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out PowerStatus status);
+    [DllImport("kernel32.dll")] public static extern bool GlobalMemoryStatusEx(ref MemoryStatus status);
+    [DllImport("kernel32.dll")] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+    [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint flags);
+}

@@ -1,0 +1,574 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace Divi;
+
+/// <summary>
+/// The island: its window, shape, movement, and which view is showing.
+/// What the views contain is in MainWindow.Pages.cs.
+/// </summary>
+public partial class MainWindow : Window
+{
+    private readonly record struct Shape(double Width, double Height, double Radius);
+    private sealed record Alert(UIElement Icon, string Title, string Text, Color Color, Action? Click);
+
+    private readonly Settings _settings;
+    private readonly Dictionary<FrameworkElement, Shape> _shapes = [];
+    private readonly TranslateTransform _viewsShift = new();
+
+    private readonly Spring _width = new(124, 0.27, 0.20);
+    private readonly Spring _height = new(34, 0.25, 0.18);
+    private readonly Spring _radius = new(17, 0.25, 0);
+    /// <summary>0 = in place, below 0 = slid up out of sight.</summary>
+    private readonly Spring _slide = new(0, 0.20, 0.10);
+
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _mouse = new() { Interval = TimeSpan.FromMilliseconds(25) };
+    private readonly DispatcherTimer _collapse = new() { Interval = TimeSpan.FromMilliseconds(160) };
+    private readonly DispatcherTimer _alertOver = new();
+    private readonly DispatcherTimer _peekOver = new() { Interval = TimeSpan.FromSeconds(2.8) };
+    private readonly DispatcherTimer _save = new() { Interval = TimeSpan.FromMilliseconds(400) };
+
+    private readonly LevelWindow _brightnessLevel = new(left: true);
+    private readonly LevelWindow _volumeLevel = new(left: false);
+
+    private Brush _fill = Brushes.Black;
+    private Pen? _outline;
+
+    private FrameworkElement? _view;
+    private Alert? _alert;
+    private bool _open, _keepOpen, _hover, _peek, _beside, _away, _animating;
+    private SettingsWindow? _settingsWindow;
+    private TimeSpan _lastFrame;
+    private long _atTopSince, _leftTopAt, _atBrightnessSince, _atVolumeSince;
+
+    internal MediaService Media { get; }
+    internal AudioService Audio { get; }
+    internal BrightnessService Brightness { get; }
+    internal bool IsDemo { get; set; }
+
+    public MainWindow(Settings settings)
+    {
+        _settings = settings;
+        Media = new MediaService(Dispatcher);
+        Audio = new AudioService(Dispatcher);
+        Brightness = new BrightnessService(Dispatcher);
+        InitializeComponent();
+
+        Views.RenderTransform = _viewsShift;
+        foreach (FrameworkElement view in new[] { IdleView, LineView, CompactView, PeekView, SceneView, AlertView, PlayerView, TodayView, CalendarView, ControlsView, SystemView })
+        {
+            view.HorizontalAlignment = HorizontalAlignment.Center;
+            view.VerticalAlignment = VerticalAlignment.Top;
+            view.RenderTransformOrigin = new Point(0.5, 0);
+            view.RenderTransform = new ScaleTransform();
+            view.Opacity = 0;
+            view.Visibility = Visibility.Hidden;
+        }
+        Header.Opacity = 0;
+        Header.Visibility = Visibility.Hidden;
+
+        BuildPages();
+
+        _clock.Tick += (_, _) => { UpdateClock(); WatchApps(); };
+        _mouse.Tick += (_, _) => WatchMouse();
+        _collapse.Tick += (_, _) =>
+        {
+            // Reaching for a side slider is not leaving: stay open, and look again on the next tick.
+            if (_open && TimerWheel.InUse) return;
+            if (_open && (_beside || !_settings.SlidersAtEdges && (_brightnessLevel.InUse || _volumeLevel.InUse))) return;
+            _collapse.Stop();
+            SetOpen(_keepOpen);
+        };
+        _alertOver.Tick += (_, _) => { _alertOver.Stop(); _alert = null; Refresh(); };
+        _peekOver.Tick += (_, _) => { _peekOver.Stop(); _peek = false; Refresh(); };
+        _save.Tick += (_, _) => { _save.Stop(); _settings.Save(); };
+        Media.Changed += Refresh;
+        _settings.PropertyChanged += OnSetting;
+
+        ApplySettings();
+        _clock.Start();
+
+        Loaded += async (_, _) => { if (!IsDemo) await StartServices(); };
+        SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        Closed += (_, _) =>
+        {
+            SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+            if (_save.IsEnabled) _settings.Save();
+            _brightnessLevel.Close();
+            _volumeLevel.Close();
+            _settingsWindow?.Close();
+            StopOtherApps();
+            Audio.Dispose();
+            Brightness.Dispose();
+        };
+    }
+
+    private async Task StartServices()
+    {
+        _mouse.Start();
+        WatchLevels();
+        WatchOtherApps();
+        try { Audio.Start(); }
+        catch (Exception) { /* No audio on this PC. */ }
+        UpdateLevels();
+        _ = FindRadios();
+        await Brightness.StartAsync();
+        UpdateLevels();
+        try { await Media.StartAsync(); }
+        catch (Exception) { /* No media API on this PC: everything else still works. */ }
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        Native.MakeOverlay(this);
+    }
+
+    // ---- Settings -----------------------------------------------------------
+
+    private void OnSetting(object? sender, PropertyChangedEventArgs e)
+    {
+        ApplySettings();
+        if (IsDemo) return;
+        if (e.PropertyName == nameof(Settings.SlidersAtEdges))
+        {
+            // Show the new place right away.
+            if (_settings.BrightnessSlider && Brightness.Available) ShowLevel(_brightnessLevel);
+            if (_settings.VolumeSlider) ShowLevel(_volumeLevel);
+        }
+        _save.Stop();
+        _save.Start();
+    }
+
+    private void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(ApplySettings);
+
+    /// <summary>Pill size scales everything; text size grows the text and makes just enough room for it.</summary>
+    private void ApplySettings()
+    {
+        double text = _settings.TextSize, extra = text - 1;
+
+        Resources["ClockFont"] = 14 * text;
+        Resources["SmallClockFont"] = 13 * text;
+        Resources["TitleFont"] = 16 * text;
+        Resources["BodyFont"] = 14 * text;
+        Resources["TimeFont"] = 12 * text;
+        Resources["HeaderClockFont"] = 14.5 * text;
+        Resources["BigFont"] = 32 * text;
+        Resources["BigLine"] = 36 * text;
+
+        double song = Math.Max(60, 44 * text), time = 14 + 18 * text;
+        SongRow.Height = new GridLength(song);
+        TimeRow.Height = new GridLength(time);
+        ElapsedColumn.Width = RemainingColumn.Width = new GridLength(46 * text);
+
+        double open = 396 + 80 * extra;
+        double controls = BrightnessRow.Visibility == Visibility.Visible ? 288 : 258;
+        _shapes[IdleView] = Sized(124 + 70 * extra, 34 + 12 * extra, 1);
+        _shapes[LineView] = Sized(150, 8, 1);
+        _shapes[CompactView] = Sized(212 + 70 * extra, 36 + 12 * extra, 1);
+        _shapes[PeekView] = Sized(300 + 80 * extra, 60 + 24 * extra, 1);
+        _shapes[SceneView] = Sized(296 + 70 * extra, 60 + 26 * extra, 1);
+        _shapes[AlertView] = Sized(330 + 70 * extra, 66 + 30 * extra, 1);
+        _shapes[PlayerView] = Sized(open, 114 + song + time, 34);
+        _shapes[TodayView] = Sized(open, 130 + 60 * extra, 34);
+        _shapes[CalendarView] = Sized(open, 266 + 60 * extra, 34);
+        _shapes[ControlsView] = Sized(open, controls, 34);
+        _shapes[SystemView] = Sized(open, 208 + 60 * extra, 34);
+        foreach (var (view, shape) in _shapes)
+        {
+            view.Width = shape.Width;
+            view.Height = shape.Height;
+        }
+        Header.Width = _shapes[TodayView].Width;
+        Backdrop.Width = _shapes[PlayerView].Width + 40;
+        Backdrop.Height = _shapes[PlayerView].Height + 8;
+
+        // Spare room around the largest view for the spring to overshoot into.
+        double gap = IslandShape.TopGap(_settings.Design), scale = _settings.PillSize;
+        Stage.Width = _shapes[TodayView].Width + 70;
+        Stage.Height = _shapes.Values.Max(s => s.Height) + gap + 26;
+        Stage.LayoutTransform = new ScaleTransform(scale, scale);
+        Views.Margin = new Thickness(0, gap, 0, 0);
+        Width = Math.Ceiling(Stage.Width * scale);
+        Height = Math.Ceiling(Stage.Height * scale);
+        Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
+        Top = 0;
+
+        MonthPanel.Visibility = _settings.Calendar ? Visibility.Visible : Visibility.Collapsed;
+        TimerPanel.Visibility = _settings.Timer ? Visibility.Visible : Visibility.Collapsed;
+        MonthColumn.Width = new GridLength(_settings.Calendar ? 1.5 : 0, GridUnitType.Star);
+        TimerColumn.Width = new GridLength(_settings.Timer ? 1 : 0, GridUnitType.Star);
+        if (!_settings.Timer) _timer.Cancel();
+        if (!_settings.VolumeSlider) _volumeLevel.Leave();
+        if (!_settings.BrightnessSlider) _brightnessLevel.Leave();
+
+        BuildTabs();
+        UpdateLook();
+        Refresh();
+        AimAt(_view!);
+        ApplyShape();
+    }
+
+    /// <summary>Even whole numbers keep the resting edges sharp. A radius of 1 means fully round ends.</summary>
+    private static Shape Sized(double width, double height, double radius)
+    {
+        width = 2 * Math.Round(width / 2);
+        height = 2 * Math.Round(height / 2);
+        return new(width, height, radius == 1 ? height / 2 : radius);
+    }
+
+    /// <summary>Body colour and outline, which can follow the album artwork.</summary>
+    private void UpdateLook()
+    {
+        byte alpha = (byte)Math.Round(255 * (1 - _settings.Transparency));
+        var plain = Frozen(Color.FromArgb(alpha, 0, 0, 0));
+        bool song = Media.Track?.Art is not null && _settings.Music;
+
+        // Behind music the body lets a little more through, so the cover colours fade into the desktop.
+        bool backdrop = _settings.AlbumTint && _settings.Music && Media.Track is not null;
+        _fill = backdrop && _view == PlayerView ? Frozen(Color.FromArgb((byte)(alpha * 0.8), 0, 0, 0)) : plain;
+        double shown = backdrop && _view == PlayerView ? 1 : 0; // The small island keeps its own colour.
+        Backdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(shown * (1 - _settings.Transparency * 0.6), TimeSpan.FromMilliseconds(220)));
+
+        _outline = null;
+        if (_settings.Outline)
+        {
+            var color = _settings.OutlineFromAlbum && song
+                ? Color.FromArgb(0xD0, _accent.Color.R, _accent.Color.G, _accent.Color.B)
+                : Color.FromArgb(0x50, 0xFF, 0xFF, 0xFF);
+            _outline = new Pen(Frozen(color), _settings.OutlineWidth);
+            _outline.Freeze();
+        }
+
+        _brightnessLevel.SetLook(plain, _outline, _settings.PillSize, _settings.SlidersAtEdges, _settings.Design);
+        _volumeLevel.SetLook(plain, _outline, _settings.PillSize, _settings.SlidersAtEdges, _settings.Design);
+        if (!_animating) ApplyShape();
+    }
+
+    private static SolidColorBrush Frozen(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    // ---- Opening, closing and hiding ----------------------------------------
+
+    private void Pill_MouseEnter(object sender, MouseEventArgs e)
+    {
+        _collapse.Stop();
+        SetHover(true);
+    }
+
+    /// <summary>Only a click opens the island. Clicks on buttons never get this far.</summary>
+    private void Pill_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (_view == AlertView && _alert?.Click is { } click)
+        {
+            _alertOver.Stop();
+            _alert = null;
+            Refresh();
+            click();
+        }
+        else SetOpen(true);
+    }
+
+    /// <summary>A slight swell says "you can click this".</summary>
+    private void SetHover(bool hover)
+    {
+        if (_hover == hover) return;
+        _hover = hover;
+        if (!_open && !_scene) AimAt(_view!);
+    }
+
+    private void Pill_MouseLeave(object sender, MouseEventArgs e)
+    {
+        SetHover(false);
+        if (Pill.ContextMenu is not { IsOpen: true }) _collapse.Start();
+    }
+
+    private void Menu_Opened(object sender, RoutedEventArgs e)
+    {
+        // Without focus, the menu would not close when clicking elsewhere.
+        if (PresentationSource.FromVisual((Visual)sender) is HwndSource source) Native.SetForegroundWindow(source.Handle);
+    }
+
+    private void Menu_Closed(object sender, RoutedEventArgs e)
+    {
+        if (!Pill.IsMouseOver) _collapse.Start();
+    }
+
+    internal void SetOpen(bool open)
+    {
+        if (_open == open) return;
+        if (open && _scene) return;
+        _open = open;
+        Pill.Cursor = open ? null : Cursors.Hand;
+        if (open) PageOpened(); else PageClosed();
+        Refresh();
+    }
+
+    internal void KeepOpen(bool keep)
+    {
+        _keepOpen = keep;
+        SetOpen(keep);
+    }
+
+    /// <param name="click">What a click on it does. Without one, a click opens the island as usual.</param>
+    internal void ShowAlert(UIElement icon, string title, string text, Color color, double seconds = 3.5, Action? click = null)
+    {
+        _alert = new(icon, title, text, color, click);
+        _alertOver.Stop();
+        _alertOver.Interval = TimeSpan.FromSeconds(seconds);
+        _alertOver.Start();
+        Refresh();
+    }
+
+    /// <summary>
+    /// Notices the mouse resting at the top middle (auto-hide) or beside the island (sliders).
+    /// Those spots belong to other apps, so there are no mouse events for them.
+    /// </summary>
+    private void WatchMouse()
+    {
+        if (!Native.GetCursorPos(out var raw)) return;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double x = raw.X / dpi.DpiScaleX, y = raw.Y / dpi.DpiScaleY;
+        double screenWidth = SystemParameters.PrimaryScreenWidth, screenHeight = SystemParameters.PrimaryScreenHeight;
+        bool onScreen = x >= 0 && x < screenWidth && y >= 0 && y < screenHeight;
+        bool dragging = (Native.GetAsyncKeyState(1) & 0x8000) != 0;
+        long now = Environment.TickCount64;
+
+        // Auto-hide: the mouse has to rest at the very top for a moment, then the island drops down.
+        double half = _width.Target * _settings.PillSize / 2, fromMiddle = Math.Abs(x - screenWidth / 2);
+        double reach = _away ? Math.Max(2, HiddenEdge * _settings.PillSize) : (_height.Target + 20) * _settings.PillSize;
+        bool atTop = onScreen && fromMiddle < half + 50 && y <= reach;
+        if (!atTop) _atTopSince = 0;
+        else if (_atTopSince == 0) _atTopSince = now;
+        if (atTop && now - _atTopSince >= 40) _leftTopAt = now;
+        UpdateAway();
+
+        bool busy = dragging || !onScreen || !IsVisible;
+        // The whole stretch a slider covers brings it out. It is measured from the island's edge,
+        // so it moves outwards while the island is open.
+        double pill = _settings.PillSize;
+        bool edges = _settings.SlidersAtEdges, middle = !busy && edges && Math.Abs(y - screenHeight / 2) < LevelWindow.FullLength / 2 * pill;
+        bool beside = _beside = !busy && !edges && fromMiddle > half + 12 * pill && fromMiddle < half + (LevelSpace + LevelWindow.Length) * pill && y <= (_open ? 46 * pill : 6);
+        if (Rested(beside && x < screenWidth / 2 || middle && x <= 1, ref _atBrightnessSince) && _settings.BrightnessSlider && Brightness.Available) ShowLevel(_brightnessLevel);
+        if (Rested(beside && x > screenWidth / 2 || middle && x >= screenWidth - 2, ref _atVolumeSince) && _settings.VolumeSlider) ShowLevel(_volumeLevel);
+        _brightnessLevel.Follow(onScreen && (beside && x < screenWidth / 2 || middle && x <= 1 || Over(_brightnessLevel)));
+        _volumeLevel.Follow(onScreen && (beside && x > screenWidth / 2 || middle && x >= screenWidth - 2 || Over(_volumeLevel)));
+
+        bool Over(Window window) => x >= window.Left && x < window.Left + window.Width && y >= window.Top && y < window.Top + window.Height;
+
+        bool Rested(bool here, ref long since)
+        {
+            if (!here) { since = 0; return false; }
+            if (since == 0) since = now;
+            return now - since >= 50;
+        }
+    }
+
+    /// <summary>How much of the island stays in view while it is hidden.</summary>
+    private double HiddenEdge => _settings.HidePeek ? Math.Min(7, _shapes[_view!].Height / 2) : 0;
+
+    internal void UpdateAway()
+    {
+        if (_scene) return;
+        _away = _settings.AutoHide && !_open && _alert is null && _view != PeekView && Environment.TickCount64 - _leftTopAt > 200;
+        double target = _away ? -(_shapes[_view!].Height + IslandShape.TopGap(_settings.Design) + (_settings.HidePeek ? -HiddenEdge : 6)) : 0;
+        if (_slide.Target == target) return;
+        _slide.Target = target;
+        UpdateBars();
+        Animate();
+    }
+
+    // ---- Side sliders -------------------------------------------------------
+
+    private void ShowLevel(LevelWindow level)
+    {
+        if (!IsVisible) return;
+        PlaceLevels();
+        level.Appear();
+    }
+
+    /// <summary>Space between the island and the sliders, with room for the shoulders of both.</summary>
+    private double LevelSpace => _settings.Design switch { IslandDesign.Floating => 14, IslandDesign.Facet => 40, _ => 32 };
+
+    private void PlaceLevels()
+    {
+        double screen = SystemParameters.PrimaryScreenWidth;
+        if (_settings.SlidersAtEdges)
+        {
+            _brightnessLevel.Left = 0;
+            _volumeLevel.Left = screen - _volumeLevel.Width;
+            _brightnessLevel.Top = _volumeLevel.Top = Math.Round((SystemParameters.PrimaryScreenHeight - _volumeLevel.Height) / 2);
+            return;
+        }
+        double half = (_width.Value / 2 + LevelSpace - LevelWindow.Shoulder) * _settings.PillSize;
+        _brightnessLevel.Left = Math.Round(screen / 2 - half - _brightnessLevel.Width);
+        _volumeLevel.Left = Math.Round(screen / 2 + half);
+        _brightnessLevel.Top = _volumeLevel.Top = 0;
+    }
+
+    // ---- Choosing the view --------------------------------------------------
+
+    private void Refresh()
+    {
+        UpdateSong();
+        UpdateClock();
+        if (_alert is { } alert)
+        {
+            AlertIcon.Content = alert.Icon;
+            AlertIcon.Foreground = Frozen(alert.Color);
+            AlertTitle.Text = alert.Title;
+            AlertText.Text = alert.Text;
+        }
+
+        // A paused song stays reachable by hovering, but the resting pill goes back to the clock.
+        bool playing = _settings.Music && Media.Track is not null && Media.IsPlaying;
+        if (_scene) return;
+        Show(_open ? PageView()
+            : _alert is not null ? AlertView
+            : _peek && playing ? PeekView
+            : _settings.Design == IslandDesign.Thread ? LineView
+            : playing ? CompactView
+            : IdleView);
+        UpdateAway();
+        UpdateBars();
+    }
+
+    private void Show(FrameworkElement view)
+    {
+        if (_view == view) return;
+        bool wasPage = _view is not null && IsPage(_view), isPage = IsPage(view);
+
+        if (_view is { } old) Fade(old, 0, 70, 0);
+        _view = view;
+        Fade(view, 1, 130, 30);
+        Grow(view);
+        if (wasPage != isPage) Fade(Header, isPage ? 1 : 0, isPage ? 130 : 70, isPage ? 30 : 0);
+
+        AimAt(view);
+        UpdateLook();
+    }
+
+    private bool IsPage(FrameworkElement view) =>
+        view == PlayerView || view == TodayView || view == CalendarView || view == ControlsView || view == SystemView;
+
+    private void AimAt(FrameworkElement view)
+    {
+        var shape = _shapes[view];
+        bool swell = _hover && !_open;
+        double taller = !swell ? 0 : view == LineView ? 6 : 2;
+        _width.Target = shape.Width + (swell ? 10 : 0);
+        _height.Target = shape.Height + taller;
+        _radius.Target = shape.Radius + taller / 2;
+        Animate();
+    }
+
+    private static void Fade(UIElement element, double to, int milliseconds, int delay)
+    {
+        element.IsHitTestVisible = to > 0;
+        if (to > 0) element.Visibility = Visibility.Visible;
+        var fade = new DoubleAnimation(to, TimeSpan.FromMilliseconds(milliseconds)) { BeginTime = TimeSpan.FromMilliseconds(delay) };
+        // Hidden views cost nothing to draw. Skipped if it was shown again meanwhile.
+        if (to == 0) fade.Completed += (_, _) => { if (!element.IsHitTestVisible) element.Visibility = Visibility.Hidden; };
+        element.BeginAnimation(OpacityProperty, fade);
+    }
+
+    /// <summary>New content swells into place along with the pill.</summary>
+    private static void Grow(UIElement element)
+    {
+        if (!SystemParameters.ClientAreaAnimation) return;
+        var grow = new DoubleAnimation(0.88, 1, TimeSpan.FromMilliseconds(240))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        element.RenderTransform.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+        element.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+    }
+
+    // ---- Shape animation ----------------------------------------------------
+
+    private void Animate()
+    {
+        if (!SystemParameters.ClientAreaAnimation)
+        {
+            // "Animation effects" is off in Windows settings.
+            _width.Snap();
+            _height.Snap();
+            _radius.Snap();
+            _slide.Snap();
+            _drop.Snap();
+            ApplyShape();
+            return;
+        }
+        if (_animating) return;
+        _animating = true;
+        _lastFrame = TimeSpan.Zero;
+        CompositionTarget.Rendering += OnFrame;
+    }
+
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        if (now == _lastFrame) return;
+        double seconds = _lastFrame == TimeSpan.Zero ? 1.0 / 60 : (now - _lastFrame).TotalSeconds;
+        _lastFrame = now;
+
+        seconds = Math.Min(seconds, 0.05);
+        _width.Advance(seconds);
+        _height.Advance(seconds);
+        _radius.Advance(seconds);
+        _slide.Advance(seconds);
+        _drop.Advance(seconds);
+        _leftover.Advance(seconds, 0.01);
+        ApplyShape();
+
+        if (_width.Settled && _height.Settled && _radius.Settled && _slide.Settled && _drop.Settled && _leftover.Value == 0)
+        {
+            CompositionTarget.Rendering -= OnFrame;
+            _animating = false;
+        }
+    }
+
+    private void ApplyShape()
+    {
+        if (_loose)
+        {
+            ApplyLooseShape();
+            if (_loose) return;
+        }
+        double w = Math.Max(1, _width.Value), h = Math.Max(1, _height.Value);
+        double top = IslandShape.TopGap(_settings.Design) + _slide.Value;
+        var shape = IslandShape.Build(_settings.Design, new Rect((Stage.Width - w) / 2, top, w, h), _radius.Value);
+        Pill.Clip = shape;
+        Body.Draw(shape, _fill, _outline);
+        _viewsShift.Y = _slide.Value;
+        if (_volumeLevel.Shown || _brightnessLevel.Shown) PlaceLevels();
+    }
+
+    // ---- App ----------------------------------------------------------------
+
+    private void Settings_Click(object sender, RoutedEventArgs e) => OpenSettings();
+
+    internal void OpenSettings()
+    {
+        if (_settingsWindow is null)
+        {
+            _settingsWindow = new SettingsWindow(this, _settings);
+            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Show();
+        }
+        _settingsWindow.Activate();
+    }
+
+    private void Quit_Click(object sender, RoutedEventArgs e) => Close();
+}

@@ -1,0 +1,197 @@
+using System.IO;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Windows.Media.Control;
+using Session = Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
+using SessionManager = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager;
+using PlaybackStatus = Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
+
+namespace Divi;
+
+public sealed record Track(string Title, string Artist, BitmapSource? Art);
+
+/// <summary>
+/// Follows whatever Windows considers the current media session (Spotify,
+/// browsers, most players). Event driven; <see cref="Changed"/> is always
+/// raised on the UI thread.
+/// </summary>
+public sealed class MediaService(Dispatcher ui)
+{
+    private SessionManager? _manager;
+    private Session? _session;
+    private int _trackRequest;
+
+    private TimeSpan _position;
+    private DateTimeOffset _positionAt;
+    private double _rate = 1;
+
+    public event Action? Changed;
+
+    public Track? Track { get; private set; }
+    public bool IsPlaying { get; private set; }
+    public TimeSpan Duration { get; private set; }
+
+    /// <summary>Players report position only now and then, so fill in the gaps.</summary>
+    public TimeSpan Position
+    {
+        get
+        {
+            var now = _position;
+            if (IsPlaying) now += (DateTimeOffset.Now - _positionAt) * _rate;
+            if (now < TimeSpan.Zero) return TimeSpan.Zero;
+            return Duration > TimeSpan.Zero && now > Duration ? Duration : now;
+        }
+    }
+
+    public async Task StartAsync()
+    {
+        _manager = await SessionManager.RequestAsync();
+        _manager.CurrentSessionChanged += (_, _) => ui.BeginInvoke(FollowCurrent);
+        FollowCurrent();
+    }
+
+    public Task PlayPause() => Send(s => s.TryTogglePlayPauseAsync().AsTask());
+    public Task Next() => Send(s => s.TrySkipNextAsync().AsTask());
+    public Task Previous() => Send(s => s.TrySkipPreviousAsync().AsTask());
+
+    public async Task Seek(TimeSpan to)
+    {
+        if (!await Send(s => s.TryChangePlaybackPositionAsync(to.Ticks).AsTask())) return;
+        // Players can take seconds to report the new position, so show it right away.
+        _position = to;
+        _positionAt = DateTimeOffset.Now;
+        Changed?.Invoke();
+    }
+
+    private async Task<bool> Send(Func<Session, Task<bool>> command)
+    {
+        if (_session is not { } session) return false;
+        try { return await command(session); }
+        catch (Exception) { return false; /* The player closed between the click and the call. */ }
+    }
+
+    private void FollowCurrent()
+    {
+        if (_session is { } old)
+        {
+            old.MediaPropertiesChanged -= OnProperties;
+            old.PlaybackInfoChanged -= OnPlayback;
+            old.TimelinePropertiesChanged -= OnTimeline;
+        }
+
+        _session = _manager?.GetCurrentSession();
+        if (_session is null)
+        {
+            _trackRequest++;
+            Track = null;
+            IsPlaying = false;
+            Duration = TimeSpan.Zero;
+            Changed?.Invoke();
+            return;
+        }
+
+        _session.MediaPropertiesChanged += OnProperties;
+        _session.PlaybackInfoChanged += OnPlayback;
+        _session.TimelinePropertiesChanged += OnTimeline;
+        ReadTimeline();
+        ReadPlayback();
+        _ = ReadTrack();
+    }
+
+    private void OnProperties(Session s, MediaPropertiesChangedEventArgs e) => ui.BeginInvoke(() => { _ = ReadTrack(); });
+    private void OnPlayback(Session s, PlaybackInfoChangedEventArgs e) => ui.BeginInvoke(ReadPlayback);
+    private void OnTimeline(Session s, TimelinePropertiesChangedEventArgs e) => ui.BeginInvoke(ReadTimeline);
+
+    private void ReadPlayback()
+    {
+        try
+        {
+            // Freeze the estimated position before the play state flips.
+            _position = Position;
+            _positionAt = DateTimeOffset.Now;
+
+            var info = _session?.GetPlaybackInfo();
+            IsPlaying = info?.PlaybackStatus == PlaybackStatus.Playing;
+            _rate = info?.PlaybackRate ?? 1;
+        }
+        catch (Exception) { IsPlaying = false; }
+        Changed?.Invoke();
+    }
+
+    private void ReadTimeline()
+    {
+        try
+        {
+            if (_session?.GetTimelineProperties() is not { } t) return;
+            Duration = t.EndTime - t.StartTime;
+            _position = t.Position - t.StartTime;
+            // Some players never fill this in; fall back to "just now".
+            _positionAt = t.LastUpdatedTime.Year > 2000 ? t.LastUpdatedTime : DateTimeOffset.Now;
+        }
+        catch (Exception) { Duration = TimeSpan.Zero; }
+        Changed?.Invoke();
+    }
+
+    private async Task ReadTrack()
+    {
+        int request = ++_trackRequest;
+        Track? track = null;
+        try
+        {
+            if (_session is { } session && await session.TryGetMediaPropertiesAsync() is { } p
+                && !string.IsNullOrWhiteSpace(p.Title))
+            {
+                track = new Track(p.Title, p.Artist ?? "", await LoadArt(p));
+            }
+        }
+        catch (Exception) { /* Session went away while reading; treat as no track. */ }
+
+        // A newer song change overtook this one while its artwork was loading.
+        if (request != _trackRequest) return;
+        Track = track;
+        Changed?.Invoke();
+    }
+
+    private static async Task<BitmapSource?> LoadArt(GlobalSystemMediaTransportControlsSessionMediaProperties p)
+    {
+        if (p.Thumbnail is null) return null;
+        try
+        {
+            using var source = await p.Thumbnail.OpenReadAsync();
+            using var copy = new MemoryStream();
+            await source.AsStreamForRead().CopyToAsync(copy);
+            copy.Position = 0;
+
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelHeight = 192;
+            image.StreamSource = copy;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception) { return null; }
+    }
+
+#if DEBUG
+    public void ClearDemo()
+    {
+        Track = null;
+        IsPlaying = false;
+        Duration = TimeSpan.Zero;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Example data for screenshots, so real listening is never captured.</summary>
+    public void LoadDemo(BitmapSource? art, string title = "Example Song", string artist = "Example Artist")
+    {
+        Track = new Track(title, artist, art);
+        IsPlaying = true;
+        Duration = TimeSpan.FromSeconds(204);
+        _position = TimeSpan.FromSeconds(78);
+        _positionAt = DateTimeOffset.Now;
+        Changed?.Invoke();
+    }
+#endif
+}

@@ -1,0 +1,7 @@
+bin/
+obj/
+.vs/
+Logo ideas/
+*.user
+*.log
+settings.json
