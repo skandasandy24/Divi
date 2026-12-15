@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
 
     private static readonly string[] WhatsNew =
     [
+        "A usage page for Claude and Codex: tokens, limits and when they reset",
         "Integrations are short and never show what was written: WhatsApp, Discord calls, Claude Code, Codex, VS Code and Antigravity",
         "USB alerts. Click one to open a drive.",
         "The time stays in the middle, also when the island is open",

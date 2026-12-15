@@ -62,7 +62,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         Views.RenderTransform = _viewsShift;
-        foreach (FrameworkElement view in new[] { IdleView, LineView, CompactView, PeekView, SceneView, AlertView, PlayerView, TodayView, CalendarView, ControlsView, SystemView })
+        foreach (FrameworkElement view in new[] { IdleView, LineView, CompactView, PeekView, SceneView, AlertView, PlayerView, TodayView, CalendarView, ControlsView, SystemView, UsageView })
         {
             view.HorizontalAlignment = HorizontalAlignment.Center;
             view.VerticalAlignment = VerticalAlignment.Top;
@@ -180,7 +180,7 @@ public partial class MainWindow : Window
         _shapes[TodayView] = Sized(open, 130 + 60 * extra, 34);
         _shapes[CalendarView] = Sized(open, 266 + 60 * extra, 34);
         _shapes[ControlsView] = Sized(open, controls, 34);
-        _shapes[SystemView] = Sized(open, 208 + 60 * extra, 34);
+        _shapes[SystemView] = _shapes[UsageView] = Sized(open, 208 + 60 * extra, 34);
         foreach (var (view, shape) in _shapes)
         {
             view.Width = shape.Width;
@@ -460,7 +460,7 @@ public partial class MainWindow : Window
     }
 
     private bool IsPage(FrameworkElement view) =>
-        view == PlayerView || view == TodayView || view == CalendarView || view == ControlsView || view == SystemView;
+        view == PlayerView || view == TodayView || view == CalendarView || view == ControlsView || view == SystemView || view == UsageView;
 
     private void AimAt(FrameworkElement view)
     {

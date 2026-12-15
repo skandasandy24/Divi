@@ -74,28 +74,12 @@ public static partial class AppEvents
         return when == "" ? "" : which == "" ? $"Resets {when}" : $"{char.ToUpperInvariant(which[0])}{which[1..]} limit, resets {when}";
     }
 
-    /// <summary>Codex notes how much of its limits is used in its newest session file. Reads only those numbers.</summary>
     private static (double Used, string Words) CodexLimit()
     {
-        try
-        {
-            var folder = new DirectoryInfo(Path.Combine(Connections.Home, ".codex", "sessions"));
-            var newest = folder.EnumerateFiles("rollout-*.jsonl", SearchOption.AllDirectories).MaxBy(f => f.LastWriteTimeUtc);
-            if (newest is null) return default;
-            using var file = new FileStream(newest.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            file.Seek(-Math.Min(file.Length, 512 * 1024), SeekOrigin.End);
-            string? line = new StreamReader(file).ReadToEnd().Split('\n').LastOrDefault(l => l.Contains("\"rate_limits\":{"));
-            if (line is null) return default;
-            var limits = JsonNode.Parse(line)?["payload"]?["rate_limits"];
-            var fullest = new[] { limits?["primary"], limits?["secondary"] }.Where(l => l is not null).MaxBy(l => (double?)l!["used_percent"] ?? 0);
-            if (fullest is null) return default;
-            double used = (double?)fullest["used_percent"] ?? 0, minutes = (double?)fullest["window_minutes"] ?? 0;
-            string which = minutes >= 1440 ? $"{Math.Round(minutes / 1440)}-day" : minutes >= 60 ? $"{Math.Round(minutes / 60)}-hour" : "usage";
-            if (used < 100) return (used, $"{used:F0}% of the {which} limit used");
-            string resets = (long?)fullest["resets_at"] is { } at ? $", resets {DateTimeOffset.FromUnixTimeSeconds(at).LocalDateTime:ddd HH:mm}" : "";
-            return (used, $"{char.ToUpperInvariant(which[0])}{which[1..]} limit{resets}");
-        }
-        catch (Exception) { return default; } // The answer itself still counts.
+        if (Usage.Codex().MaxBy(l => l.Used) is not { } fullest) return default;
+        if (fullest.Used < 100) return (fullest.Used, $"{fullest.Used:F0}% of the {fullest.Name} limit used");
+        string resets = fullest.Resets is { } at ? $", resets {at:ddd HH:mm}" : "";
+        return (fullest.Used, $"{char.ToUpperInvariant(fullest.Name[0])}{fullest.Name[1..]} limit{resets}");
     }
 
     private static void Send(AppEvent message)

@@ -205,6 +205,7 @@
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" IsEnabled="{Binding Timer}" Content="Timer sound" Tag="A soft chime when the time is up" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Controls}" Content="Control center" Tag="Wi-Fi, Bluetooth, second screen, microphone, volume and brightness" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SystemStats}" Content="System" Tag="Processor, memory, storage and network" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsagePage}" Content="Claude and Codex usage" Tag="Tokens and limits, counted from the files they keep on this PC" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BatteryAlerts}" Content="Battery alerts" Tag="Charger plugged in or out, and low battery at 20% and 10%" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DeviceAlerts}" Content="Headphone alerts" Tag="When headphones or speakers connect or disconnect" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsbAlerts}" Content="USB alerts" Tag="When a USB device is plugged in or taken out. Click the alert to open a drive." />

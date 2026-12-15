@@ -65,6 +65,22 @@ internal static class DebugShots
             await Task.Delay(400);
         }
 
+        // Usage, with made-up numbers.
+        island.SetOpen(true);
+        island.GoTo(MainWindow.Page.Usage);
+        var soon = DateTime.Today.AddHours(23.99);
+        island.ShowUsage(new(2_170_000, 12_600_000, null, null, []));
+        await Shot(island, folder, "U1-no-codex");
+        island.ShowUsage(new(840_000, 12_600_000, soon, null, [new(63, 300, soon), new(100, 10080, soon.AddDays(3))]));
+        await Shot(island, folder, "U2-limits");
+        settings.Clock24 = !settings.Clock24;
+        settings.TextSize = Settings.MaxText;
+        island.ShowUsage(new(840_000, 12_600_000, soon.AddDays(1), null, [new(63, 300, soon), new(100, 10080, soon.AddDays(3))]));
+        await Shot(island, folder, "U3-big");
+        settings.TextSize = 1;
+        settings.Clock24 = !settings.Clock24;
+        island.SetOpen(false);
+
         // Alerts from USB devices and connected apps.
         settings.Design = IslandDesign.Notch;
         var alerts = new Action[]
@@ -253,10 +269,17 @@ internal static class DebugShots
         app.Shutdown();
     }
 
-    /// <summary>Connects and disconnects apps in a copied home folder, never the real one.</summary>
+    /// <summary>Connects and disconnects apps in a copied home folder, never the real one. Only counts usage there.</summary>
     private static async Task Links(Application app, string folder)
     {
         var log = new List<string>();
+        var usage = new Usage();
+        foreach (string turn in new[] { "first", "second" })
+        {
+            var began = DateTime.Now;
+            var found = await Task.Run(usage.Read);
+            log.Add($"usage, {turn} time {(DateTime.Now - began).TotalMilliseconds:F0} ms: 5 hours {found.FiveHours}, 7 days {found.SevenDays}, limits {found.ShortLimit} {found.LongLimit}, codex {found.Codex.Count}");
+        }
         Connections.Home = folder;
         foreach (string name in new[] { "claude", "codex" })
         {
@@ -380,13 +403,13 @@ internal static class DebugShots
 
         var timer = new Countdown();
         timer.Start(TimeSpan.FromSeconds(2));
-        string began = timer.Text;
+        string start = timer.Text;
         timer.TogglePause();
         await Task.Delay(1000);
         string paused = timer.Text;
         timer.TogglePause();
         await Task.Delay(2100);
-        log.Add($"timer {began} paused {paused} finished {timer.TakeFinished()} only once {!timer.TakeFinished()}");
+        log.Add($"timer {start} paused {paused} finished {timer.TakeFinished()} only once {!timer.TakeFinished()}");
 
         File.WriteAllLines(Path.Combine(folder, "probe.txt"), log);
         app.Shutdown();

@@ -1,0 +1,147 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Divi;
+
+/// <param name="Used">0 to 100.</param>
+/// <param name="Minutes">How long the limit's period is.</param>
+/// <param name="Resets">When it starts over, if known.</param>
+public sealed record CodexLimit(double Used, double Minutes, DateTime? Resets)
+{
+    public string Name => Minutes >= 1440 ? $"{Math.Round(Minutes / 1440)}-day" : Minutes >= 60 ? $"{Math.Round(Minutes / 60)}-hour" : "usage";
+}
+
+/// <param name="FiveHours">Claude tokens on this PC in the last 5 hours.</param>
+/// <param name="ShortLimit">When Claude's 5-hour limit resets, if it has been reached.</param>
+/// <param name="LongLimit">The same for the weekly limit.</param>
+public sealed record UsageNumbers(long FiveHours, long SevenDays, DateTime? ShortLimit, DateTime? LongLimit, IReadOnlyList<CodexLimit> Codex);
+
+/// <summary>
+/// Counts what Claude Code and Codex used, from the session files they keep on this PC. Takes only
+/// numbers and times out of them. Each file is read once, and after that only what was added.
+/// </summary>
+public sealed class Usage
+{
+    private readonly Dictionary<string, long> _readTo = [];
+    private readonly Dictionary<string, (DateTime At, long Tokens)> _answers = [];
+    private (DateTime At, DateTime Resets, bool Short)? _limit;
+    private DateTime _lastAnswer;
+
+    /// <summary>The first time can take some seconds. Not for use from two threads at once.</summary>
+    public UsageNumbers Read()
+    {
+        var now = DateTime.UtcNow;
+        var week = now.AddDays(-7);
+        try
+        {
+            var folder = new DirectoryInfo(Path.Combine(Connections.Home, ".claude", "projects"));
+            foreach (var file in folder.EnumerateFiles("*.jsonl", SearchOption.AllDirectories).Where(f => f.LastWriteTimeUtc > week))
+            {
+                try { ReadNew(file.FullName); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Busy. Next time. */ }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* No Claude on this PC. */ }
+
+        foreach (var old in _answers.Where(a => a.Value.At < week).Select(a => a.Key).ToList()) _answers.Remove(old);
+        // An answer after the limit means that it no longer applies.
+        var limit = _limit is { } l && l.Resets > now && l.At >= _lastAnswer ? _limit : null;
+        return new(
+            _answers.Values.Where(a => a.At > now.AddHours(-5)).Sum(a => a.Tokens), _answers.Values.Sum(a => a.Tokens),
+            limit is { Short: true } s ? s.Resets.ToLocalTime() : null, limit is { Short: false } w ? w.Resets.ToLocalTime() : null, Codex());
+    }
+
+    private void ReadNew(string path)
+    {
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        long done = _readTo.GetValueOrDefault(path);
+        if (file.Length < done) done = 0;
+        if (file.Length == done) return;
+        file.Position = done;
+
+        var buffer = new byte[1 << 20];
+        int held = 0;
+        while (true)
+        {
+            if (held == buffer.Length) Array.Resize(ref buffer, buffer.Length * 2);
+            int got = file.Read(buffer, held, buffer.Length - held);
+            if (got == 0) break;
+            held += got;
+            int start = 0;
+            while (buffer.AsSpan(start, held - start).IndexOf((byte)'\n') is >= 0 and var length)
+            {
+                ReadLine(buffer.AsMemory(start, length));
+                start += length + 1;
+            }
+            // A line without its end is still being written. It stays for the next time.
+            done += start;
+            held -= start;
+            Buffer.BlockCopy(buffer, start, buffer, 0, held);
+        }
+        _readTo[path] = done;
+    }
+
+    private void ReadLine(ReadOnlyMemory<byte> line)
+    {
+        bool answer = line.Span.IndexOf("\"usage\""u8) >= 0 && line.Span.IndexOf("\"type\":\"assistant\""u8) >= 0;
+        bool limit = line.Span.IndexOf("\"quotaLimits\""u8) >= 0;
+        if (!answer && !limit) return;
+        try
+        {
+            using var json = JsonDocument.Parse(line);
+            var all = json.RootElement;
+            if (!all.TryGetProperty("timestamp", out var time) || !time.TryGetDateTime(out var at)) return;
+            at = at.ToUniversalTime();
+
+            if (all.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String)
+            {
+                if (error.ValueEquals("rate_limit") && all.TryGetProperty("quotaLimits", out var quota) && quota.ValueKind == JsonValueKind.Object
+                    && quota.TryGetProperty("resetsAt", out var resets) && resets.TryGetInt64(out long seconds) && (_limit is null || at > _limit.Value.At))
+                    _limit = (at, DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime,
+                        !quota.TryGetProperty("rateLimitType", out var type) || type.GetString() is not { } name || name.StartsWith("five_hour"));
+                return;
+            }
+
+            if (!all.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object) return;
+            if (!message.TryGetProperty("usage", out var usage) || usage.ValueKind != JsonValueKind.Object) return;
+            if (!message.TryGetProperty("id", out var id) || id.GetString() is not { } key) return;
+            // One answer is written in several pieces that all repeat its usage, so the id counts it once.
+            // Text that is only read again from Claude's cache is left out: it would hide everything else.
+            long tokens = Number("input_tokens") + Number("output_tokens") + Number("cache_creation_input_tokens");
+            if (tokens == 0) return;
+            _answers[key] = (at, tokens);
+            if (at > _lastAnswer) _lastAnswer = at;
+
+            long Number(string name) => usage.TryGetProperty(name, out var value) && value.TryGetInt64(out long number) ? number : 0;
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { /* Not a line this knows. */ }
+    }
+
+    /// <summary>Codex notes how much of its limits is used in its newest session file.</summary>
+    public static IReadOnlyList<CodexLimit> Codex()
+    {
+        try
+        {
+            var folder = new DirectoryInfo(Path.Combine(Connections.Home, ".codex", "sessions"));
+            foreach (var one in folder.EnumerateFiles("rollout-*.jsonl", SearchOption.AllDirectories).OrderByDescending(f => f.LastWriteTimeUtc).Take(5))
+            {
+                using var file = new FileStream(one.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                file.Seek(-Math.Min(file.Length, 512 * 1024), SeekOrigin.End);
+                string? line = new StreamReader(file).ReadToEnd().Split('\n').LastOrDefault(l => l.Contains("\"rate_limits\":{"));
+                if (line is null) continue;
+                var limits = JsonNode.Parse(line)?["payload"]?["rate_limits"];
+                var found = new List<CodexLimit>();
+                foreach (var limit in new[] { limits?["primary"], limits?["secondary"] })
+                {
+                    if (limit is null) continue;
+                    DateTime? resets = (long?)limit["resets_at"] is { } at ? DateTimeOffset.FromUnixTimeSeconds(at).LocalDateTime : null;
+                    found.Add(new(resets < DateTime.Now ? 0 : (double?)limit["used_percent"] ?? 0, (double?)limit["window_minutes"] ?? 0, resets));
+                }
+                if (found.Count > 0) return found;
+            }
+        }
+        catch (Exception) { /* No Codex here, or a newer format. */ }
+        return [];
+    }
+}

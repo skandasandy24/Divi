@@ -16,7 +16,7 @@ namespace Divi;
 /// <summary>What the island's pages contain: music, calendar, timer, controls and system stats.</summary>
 public partial class MainWindow
 {
-    internal enum Page { Now, Calendar, Controls, System }
+    internal enum Page { Now, Calendar, Controls, System, Usage }
 
     private static readonly Color Orange = Color.FromRgb(0xFF, 0xB3, 0x40);
     private static readonly Color Green = Color.FromRgb(0x4C, 0xD9, 0x64);
@@ -27,7 +27,10 @@ public partial class MainWindow
     private readonly DispatcherTimer _statTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Countdown _timer = new();
     private readonly SystemInfo _system = new();
-    private readonly List<(TextBlock Value, TextBlock Note, LevelBar Bar)> _stats = [];
+    private readonly List<(TextBlock Title, TextBlock Value, TextBlock Note, LevelBar Bar)> _stats = [], _usageTiles = [];
+    private readonly DispatcherTimer _usageTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private readonly Usage _usage = new();
+    private bool _counting;
 
     private Page _page;
     private long _lastWheel, _lastSlowCheck;
@@ -46,7 +49,9 @@ public partial class MainWindow
                 Fill = _accent, VerticalAlignment = VerticalAlignment.Center,
             });
         }
-        foreach (var name in new[] { "Processor", "Memory", "Storage", "Network" }) AddStatTile(name);
+        foreach (var name in new[] { "Processor", "Memory", "Storage", "Network" }) AddStatTile(StatTiles, _stats, name);
+        foreach (var name in new[] { "Claude, last 5 hours", "Claude, last 7 days", "Codex, 5-hour limit", "Codex, 7-day limit" }) AddStatTile(UsageTiles, _usageTiles, name);
+        _usageTimer.Tick += (_, _) => UpdateUsage();
 
         _barTimer.Tick += (_, _) => MoveBars();
         _statTimer.Tick += (_, _) => UpdateStats();
@@ -67,6 +72,7 @@ public partial class MainWindow
         if (_settings.Calendar || _settings.Timer) pages.Add((Page.Calendar, _settings.Calendar ? "calendar-dots" : "timer", "Calendar and timer"));
         if (_settings.Controls) pages.Add((Page.Controls, "sliders-horizontal", "Controls"));
         if (_settings.SystemStats) pages.Add((Page.System, "pulse", "System"));
+        if (_settings.UsagePage) pages.Add((Page.Usage, "gauge", "Claude and Codex usage"));
         return pages;
     }
 
@@ -100,6 +106,7 @@ public partial class MainWindow
         Page.Calendar => CalendarView,
         Page.Controls => ControlsView,
         Page.System => SystemView,
+        Page.Usage => UsageView,
         _ => _settings.Music && Media.Track is not null ? PlayerView : TodayView,
     };
 
@@ -117,6 +124,8 @@ public partial class MainWindow
     {
         _statTimer.IsEnabled = _open && _page == Page.System;
         if (_statTimer.IsEnabled) UpdateStats();
+        _usageTimer.IsEnabled = _open && _page == Page.Usage;
+        if (_usageTimer.IsEnabled) UpdateUsage();
         if (_page == Page.Controls)
         {
             ShowProjectRow(false);
@@ -128,6 +137,7 @@ public partial class MainWindow
     private void PageClosed()
     {
         _statTimer.Stop();
+        _usageTimer.Stop();
         TimerWheel.StopTyping();
         if (_month.Year != DateTime.Today.Year || _month.Month != DateTime.Today.Month)
         {
@@ -588,7 +598,7 @@ public partial class MainWindow
 
     // ---- System -------------------------------------------------------------
 
-    private void AddStatTile(string name)
+    private void AddStatTile(Panel place, List<(TextBlock, TextBlock, TextBlock, LevelBar)> list, string name)
     {
         var title = new TextBlock { Text = name, Foreground = (Brush)FindResource("Muted") };
         var value = new TextBlock { FontWeight = FontWeights.SemiBold };
@@ -597,7 +607,7 @@ public partial class MainWindow
         title.SetResourceReference(TextBlock.FontSizeProperty, "TimeFont");
         value.SetResourceReference(TextBlock.FontSizeProperty, "TitleFont");
         note.SetResourceReference(TextBlock.FontSizeProperty, "TimeFont");
-        StatTiles.Children.Add(new Border
+        place.Children.Add(new Border
         {
             Background = (Brush)FindResource("Tile"), CornerRadius = new CornerRadius(14), Margin = new Thickness(4), Padding = new Thickness(13, 0, 13, 0),
             Child = new StackPanel
@@ -606,7 +616,44 @@ public partial class MainWindow
                 Children = { title, new Grid { Children = { value, note } }, bar },
             },
         });
-        _stats.Add((value, note, bar));
+        list.Add((title, value, note, bar));
+    }
+
+    private async void UpdateUsage()
+    {
+        if (IsDemo || _counting) return;
+        _counting = true;
+        if (_usageTiles[0].Value.Text == "")
+            foreach (var tile in _usageTiles) (tile.Value.Text, tile.Note.Text) = ("…", "counting");
+        try { ShowUsage(await Task.Run(_usage.Read)); }
+        finally { _counting = false; }
+    }
+
+    internal void ShowUsage(UsageNumbers usage)
+    {
+        Claude(0, usage.FiveHours, usage.ShortLimit);
+        Claude(1, usage.SevenDays, usage.LongLimit);
+        for (int i = 0; i < 2; i++)
+        {
+            var (title, value, note, bar) = _usageTiles[i + 2];
+            var limit = usage.Codex.ElementAtOrDefault(i);
+            title.Text = limit is null ? i == 0 ? "Codex, 5-hour limit" : "Codex, 7-day limit" : $"Codex, {limit.Name} limit";
+            value.Text = limit is null ? "–" : $"{limit.Used:F0}%";
+            note.Text = limit is null ? "no data yet" : limit.Resets > DateTime.Now ? When(limit.Resets.Value) : "used";
+            value.Foreground = limit?.Used >= 100 ? Frozen(Orange) : Brushes.White;
+            bar.Value = (limit?.Used ?? 0) / 100;
+        }
+
+        void Claude(int tile, long tokens, DateTime? reached)
+        {
+            var (_, value, note, bar) = _usageTiles[tile];
+            bar.Visibility = Visibility.Collapsed; // Claude doesn't say how much is left.
+            value.Text = reached is null ? Short(tokens) : "Limit";
+            value.Foreground = reached is null ? Brushes.White : Frozen(Orange);
+            note.Text = reached is { } at ? When(at) : "tokens";
+        }
+        string When(DateTime at) => at.Date == DateTime.Today ? $"resets {Clock(at)}" : at.ToString(_settings.Clock24 ? "'until' ddd HH:mm" : "'until' ddd h tt", CultureInfo.InvariantCulture);
+        static string Short(long n) => n < 1000 ? n.ToString() : n < 999_500 ? $"{n / 1e3:F0}K" : $"{n / 1e6:F1}M";
     }
 
     private void UpdateStats() => ShowStats(_system.Read());

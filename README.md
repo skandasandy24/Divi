@@ -10,6 +10,7 @@ A Dynamic Island for Windows. A small pill at the top of the screen shows the ti
 - Processor, memory, storage and network at a glance
 - Alerts for the charger, low battery, headphones and USB devices
 - Integrations: Discord, WhatsApp, Claude Code, Codex, VS Code and Antigravity
+- Claude and Codex usage: tokens, limits and when they reset
 - Four designs, with size, transparency and outline settings
 - Steps aside while a game fills the screen
 

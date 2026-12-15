@@ -50,6 +50,8 @@ public sealed class Settings : INotifyPropertyChanged
     public bool TimerSound { get; set => Set(ref field, value); } = true;
     public bool Controls { get; set => Set(ref field, value); } = true;
     public bool SystemStats { get; set => Set(ref field, value); } = true;
+    /// <summary>The page with Claude and Codex usage.</summary>
+    public bool UsagePage { get; set => Set(ref field, value); } = true;
     public bool BatteryAlerts { get; set => Set(ref field, value); } = true;
     public bool DeviceAlerts { get; set => Set(ref field, value); } = true;
     public bool UsbAlerts { get; set => Set(ref field, value); } = true;
