@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace Divi;
 
@@ -15,9 +16,19 @@ public sealed class Icon : FrameworkElement
     public static readonly DependencyProperty ForegroundProperty = TextElement.ForegroundProperty.AddOwner(
         typeof(Icon), new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.Inherits | FrameworkPropertyMetadataOptions.AffectsRender));
 
-    public Icon() { }
+    /// <summary>The Codex logo is a picture with its own colours. It belongs to OpenAI.</summary>
+    private static readonly Lazy<ImageSource> Codex = new(() => Picture("Codex")), CodexWhite = new(() => Picture("Codex-white"));
 
-    public Icon(string kind, double size)
+    private static BitmapImage Picture(string name)
+    {
+        var logo = new BitmapImage(new Uri($"pack://application:,,,/Assets/{name}.png"));
+        logo.Freeze();
+        return logo;
+    }
+
+    public Icon() => RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
+
+    public Icon(string kind, double size) : this()
     {
         Kind = kind;
         Size = size;
@@ -32,6 +43,11 @@ public sealed class Icon : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         if (Kind == "") return;
+        if (Kind is "codex" or "codex-white")
+        {
+            dc.DrawImage((Kind == "codex" ? Codex : CodexWhite).Value, new(0, 0, Size, Size));
+            return;
+        }
         double scale = Size / Icons.Grid;
         dc.PushTransform(new ScaleTransform(scale, scale));
         dc.DrawGeometry(Foreground, null, Icons.Get(Kind));

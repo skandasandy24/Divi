@@ -27,14 +27,14 @@ public partial class MainWindow
     private readonly DispatcherTimer _statTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Countdown _timer = new();
     private readonly SystemInfo _system = new();
-    private readonly List<(TextBlock Title, TextBlock Value, TextBlock Note, LevelBar Bar)> _stats = [], _usageTiles = [];
     private readonly DispatcherTimer _usageTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private readonly Usage _usage = new();
     private bool _counting;
 
     private Page _page;
     private long _lastWheel, _lastSlowCheck;
-    private DateTime _month = DateTime.Today, _daysFor;
+    private string _restNote = "";
+    private FrameworkElement? _pointedAt;
     private Radio? _wifi, _bluetooth;
     private (int Percent, bool PluggedIn)? _battery;
     private bool _batteryKnown;
@@ -49,15 +49,23 @@ public partial class MainWindow
                 Fill = _accent, VerticalAlignment = VerticalAlignment.Center,
             });
         }
-        foreach (var name in new[] { "Processor", "Memory", "Storage", "Network" }) AddStatTile(StatTiles, _stats, name);
-        foreach (var name in new[] { "Claude, last 5 hours", "Claude, last 7 days", "Codex, 5-hour limit", "Codex, 7-day limit" }) AddStatTile(UsageTiles, _usageTiles, name);
         _usageTimer.Tick += (_, _) => UpdateUsage();
 
         _barTimer.Tick += (_, _) => MoveBars();
         _statTimer.Tick += (_, _) => UpdateStats();
         WatchWheel();
-        VolumeBar.Moved += v => { Audio.SetVolume(v); VolumeText.Text = v.ToString("P0"); };
-        BrightnessBar.Moved += v => { Brightness.Set(v); BrightnessText.Text = v.ToString("P0"); };
+        VolumeDial.Moved += Audio.SetVolume;
+        VolumeDial.IconClicked += Audio.ToggleMute;
+        BrightnessDial.Moved += Brightness.Set;
+        Ribbon.Changed += ShowDay;
+        ShowDay();
+        SetTile(LockButton, "lock-key", "Lock the PC", "", false, true);
+        // Gems have no room for words, so the line below says what the mouse is on.
+        foreach (FrameworkElement button in Gems.Children.Cast<FrameworkElement>().Concat(QuickButtons.Children.Cast<FrameworkElement>()))
+        {
+            button.MouseEnter += (_, _) => { _pointedAt = button; ShowControlNote(); };
+            button.MouseLeave += (_, _) => { if (_pointedAt == button) _pointedAt = null; ShowControlNote(); };
+        }
         _volumeLevel.Moved += Audio.SetVolume;
         _volumeLevel.IconClicked += Audio.ToggleMute;
         _brightnessLevel.Moved += Brightness.Set;
@@ -144,11 +152,7 @@ public partial class MainWindow
         _statTimer.Stop();
         _usageTimer.Stop();
         TimerWheel.StopTyping();
-        if (_month.Year != DateTime.Today.Year || _month.Month != DateTime.Today.Month)
-        {
-            _month = DateTime.Today;
-            BuildMonth();
-        }
+        Ribbon.GoTo(DateTime.Today, smooth: false);
     }
 
     // ---- Clock, runs four times a second ------------------------------------
@@ -176,7 +180,7 @@ public partial class MainWindow
         HeaderClock.Visibility = _view == TodayView ? Visibility.Collapsed : Visibility.Visible;
         DateText.Text = now.ToString("dddd, d MMMM");
         if (timing) TimerText.Text = _timer.Text;
-        if (_daysFor != DateTime.Today) BuildMonth();
+        Ribbon.SetToday(DateTime.Today);
 
         bool known = Media.Duration > TimeSpan.Zero;
         var position = Media.Position;
@@ -216,7 +220,7 @@ public partial class MainWindow
         string button = Media.IsPlaying ? "pause" : "play";
         if (PlayButton.Content is not Icon { Kind: var now } || now != button)
         {
-            PlayButton.Content = new Icon(button, 28);
+            PlayButton.Content = new Icon(button, 21);
             Pop(PlayButton, 0.7);
         }
         if (ReferenceEquals(_shownTrack, track)) return;
@@ -232,9 +236,13 @@ public partial class MainWindow
         ArtistText.Text = PeekArtist.Text = track.Artist;
         ShowArt(CompactArt, track.Art, 24, 1);
         ShowArt(PeekArt, track.Art, 40, 1.78);
-        ShowArt(PlayerArt, track.Art, 60, 1.78);
+        // A square cover fills the row. A video thumbnail is wide, so it gets less height to leave room for the words.
+        bool wide = track.Art is { } art && (double)art.PixelWidth / art.PixelHeight > 1.3;
+        ShowArt(PlayerArt, track.Art, wide ? 94 : 116, 1.78);
+        PlayerArt.Height = wide ? 94 : 116;
+        PlayerButtons.Margin = new Thickness(PlayerArt.Width + 18, 0, 0, 0);
         _accent.Color = CoverArt.Accent(track.Art);
-        CrossfadeBackdrop(CoverArt.Backdrop(track.Art));
+        Backdrop.Show(CoverArt.Palette(track.Art));
 
         if (newSong && before is not null)
         {
@@ -317,14 +325,6 @@ public partial class MainWindow
             EasingFunction = new CubicEase { EasingMode = mode },
         };
 
-    private void CrossfadeBackdrop(BitmapSource next)
-    {
-        BackdropOld.Source = BackdropNew.Source;
-        BackdropNew.Source = next;
-        BackdropNew.BeginAnimation(OpacityProperty, Ease(0, 1, 500, 0));
-        BackdropOld.BeginAnimation(OpacityProperty, Ease(1, 0, 700, 0));
-    }
-
     private void UpdateBars()
     {
         bool moving = _view == CompactView && !_timer.Active && IsVisible && !_away;
@@ -356,51 +356,22 @@ public partial class MainWindow
 
     // ---- Calendar -----------------------------------------------------------
 
-    private void BuildMonth()
+    private void ShowDay()
     {
-        _daysFor = DateTime.Today;
-        var culture = CultureInfo.CurrentCulture;
-        var first = new DateTime(_month.Year, _month.Month, 1);
-        int weekStart = (int)culture.DateTimeFormat.FirstDayOfWeek;
-        int blank = ((int)first.DayOfWeek - weekStart + 7) % 7;
-        MonthTitle.Text = first.ToString("MMMM yyyy");
-
-        Days.Children.Clear();
-        for (int i = 0; i < 7; i++)
-            AddDay(culture.DateTimeFormat.ShortestDayNames[(weekStart + i) % 7], (Brush)FindResource("Muted"), null);
-        for (int i = 0; i < 42; i++)
+        var day = Ribbon.Day;
+        int away = (day - Ribbon.Today).Days, left = (new DateTime(day.Year, 12, 31) - day).Days;
+        MonthTitle.Text = day.ToString(day.Year == Ribbon.Today.Year ? "MMMM" : "MMMM yyyy", CultureInfo.InvariantCulture);
+        DayNote.Text = away switch
         {
-            var day = first.AddDays(i - blank);
-            bool today = day == DateTime.Today;
-            AddDay(day.Month == first.Month ? day.Day.ToString() : "", today ? Brushes.Black : Brushes.White, today ? Brushes.White : null);
-        }
-
-        void AddDay(string text, Brush color, Brush? back)
-        {
-            var label = new TextBlock
-            {
-                Text = text, Foreground = color, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            };
-            label.SetResourceReference(TextBlock.FontSizeProperty, "TimeFont");
-            if (back is not null) label.FontWeight = FontWeights.SemiBold;
-            Days.Children.Add(new Border { Child = label, Background = text == "" ? null : back, CornerRadius = new CornerRadius(8), Margin = new Thickness(1) });
-        }
+            0 => left switch { 0 => $"Last day of {day.Year}", 1 => $"1 day left in {day.Year}", _ => $"{left} days left in {day.Year}" },
+            1 => "Tomorrow",
+            -1 => "Yesterday",
+            > 0 => $"In {away} days",
+            _ => $"{-away} days ago",
+        };
     }
 
-    private void MoveMonth(int by)
-    {
-        _month = _month.AddMonths(by);
-        BuildMonth();
-    }
-
-    private void NextMonth_Click(object sender, RoutedEventArgs e) => MoveMonth(1);
-    private void PreviousMonth_Click(object sender, RoutedEventArgs e) => MoveMonth(-1);
-
-    private void MonthTitle_Click(object sender, MouseButtonEventArgs e)
-    {
-        _month = DateTime.Today;
-        BuildMonth();
-    }
+    private void MonthTitle_Click(object sender, MouseButtonEventArgs e) => Ribbon.GoTo(DateTime.Today);
 
     // ---- Timer --------------------------------------------------------------
 
@@ -483,20 +454,14 @@ public partial class MainWindow
     {
         string icon = muted ? "speaker-slash" : volume < 0.005 ? "speaker-none" : volume < 0.5 ? "speaker-low" : "speaker-high";
         _volumeLevel.SetLevel(volume, icon);
-        VolumeIcon.Content = new Icon(icon, 18);
-        VolumeBar.Value = volume;
-        VolumeText.Text = muted ? "Muted" : volume.ToString("P0");
+        VolumeDial.Icon = icon;
+        VolumeDial.Off = muted ? "Muted" : null;
+        VolumeDial.Value = volume;
 
-        var shown = brightness is null ? Visibility.Collapsed : Visibility.Visible;
-        if (BrightnessRow.Visibility != shown)
-        {
-            BrightnessRow.Visibility = shown;
-            ApplySettings();
-        }
+        BrightnessDial.Visibility = brightness is null ? Visibility.Collapsed : Visibility.Visible;
         if (brightness is not { } level) return;
         _brightnessLevel.SetLevel(level, "sun");
-        BrightnessBar.Value = level;
-        BrightnessText.Text = level.ToString("P0");
+        BrightnessDial.Value = level;
     }
 
     internal void CheckBattery((int Percent, bool PluggedIn)? now)
@@ -544,26 +509,30 @@ public partial class MainWindow
         if (IsDemo) return;
         bool wifi = _wifi?.State == RadioState.On, bluetooth = _bluetooth?.State == RadioState.On;
         bool? micMuted = Audio.MicMuted;
-        SetTile(WifiTile, "Wi-Fi", _wifi is null ? "Not available" : wifi ? QuickControls.WifiName() ?? "On" : "Off", wifi, _wifi is not null);
-        SetTile(BluetoothTile, "Bluetooth", _bluetooth is null ? "Not available" : bluetooth ? "On" : "Off", bluetooth, _bluetooth is not null);
-        SetTile(ProjectTile, "Project", "Second screen", ProjectRow.Visibility == Visibility.Visible, true);
-        SetTile(MicTile, "Microphone", micMuted switch { null => "Not available", true => "Muted", false => "On" }, micMuted == false, micMuted is not null);
-        MicTile.Tag = new Icon(micMuted == true ? "microphone-slash" : "microphone", 17);
-        WifiTile.Tag = new Icon(wifi ? "wifi-high" : "wifi-slash", 17);
-        BluetoothTile.Tag = new Icon(bluetooth ? "bluetooth" : "bluetooth-slash", 17);
-        DarkButton.IsChecked = QuickControls.DarkMode;
-        AwakeButton.IsChecked = QuickControls.KeepAwake;
+        SetTile(WifiTile, wifi ? "wifi-high" : "wifi-slash", "Wi-Fi", _wifi is null ? "Not available" : wifi ? QuickControls.WifiName() ?? "On" : "Off", wifi, _wifi is not null);
+        SetTile(BluetoothTile, bluetooth ? "bluetooth" : "bluetooth-slash", "Bluetooth", _bluetooth is null ? "Not available" : bluetooth ? "On" : "Off", bluetooth, _bluetooth is not null);
+        SetTile(ProjectTile, "monitor", "Second screen", "", ProjectRow.Visibility == Visibility.Visible, true);
+        SetTile(MicTile, micMuted == true ? "microphone-slash" : "microphone", "Microphone", micMuted switch { null => "Not available", true => "Muted", false => "On" }, micMuted == false, micMuted is not null);
+        SetTile(DarkButton, "circle-half", "Dark mode", QuickControls.DarkMode ? "On" : "Off", QuickControls.DarkMode, true);
+        SetTile(AwakeButton, "coffee", "Keep the screen awake", QuickControls.KeepAwake ? "On" : "Off", QuickControls.KeepAwake, true);
+        _restNote = wifi && QuickControls.WifiName() is { } network ? network : "";
+        ShowControlNote();
     }
 
-    internal static void SetTile(ToggleButton tile, string name, string state, bool on, bool available)
+    internal static void SetTile(ToggleButton tile, string icon, string name, string state, bool on, bool available)
     {
-        var title = new TextBlock { Text = name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        var note = new TextBlock { Text = state, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis };
-        title.SetResourceReference(TextBlock.FontSizeProperty, "TimeFont");
-        note.SetResourceReference(TextBlock.FontSizeProperty, "TimeFont");
-        tile.Content = new StackPanel { Children = { title, note } };
+        tile.Content = new Icon(icon, 18);
+        tile.ToolTip = state == "" ? name : $"{name}: {state}";
+        System.Windows.Automation.AutomationProperties.SetName(tile, name);
         tile.IsChecked = on;
         tile.IsEnabled = available;
+    }
+
+    internal void ShowControlNote(string? rest = null)
+    {
+        if (rest is not null) _restNote = rest;
+        ControlNote.Text = _pointedAt?.ToolTip as string ?? _restNote;
+        ControlNote.Opacity = _pointedAt is null ? 0.7 : 1;
     }
 
     private async void Wifi_Click(object sender, RoutedEventArgs e) => await ToggleRadio(_wifi, "ms-settings:network-wifi");
@@ -577,10 +546,9 @@ public partial class MainWindow
     }
 
     private void Mic_Click(object sender, RoutedEventArgs e) { Audio.ToggleMic(); UpdateControls(); }
-    private void Mute_Click(object sender, RoutedEventArgs e) => Audio.ToggleMute();
-    private void Dark_Click(object sender, RoutedEventArgs e) => QuickControls.DarkMode = DarkButton.IsChecked == true;
-    private void Awake_Click(object sender, RoutedEventArgs e) => QuickControls.KeepAwake = AwakeButton.IsChecked == true;
-    private void Lock_Click(object sender, RoutedEventArgs e) => Native.LockWorkStation();
+    private void Dark_Click(object sender, RoutedEventArgs e) { QuickControls.DarkMode = DarkButton.IsChecked == true; UpdateControls(); }
+    private void Awake_Click(object sender, RoutedEventArgs e) { QuickControls.KeepAwake = AwakeButton.IsChecked == true; UpdateControls(); }
+    private void Lock_Click(object sender, RoutedEventArgs e) { LockButton.IsChecked = false; Native.LockWorkStation(); }
     private void Open_Click(object sender, RoutedEventArgs e) => QuickControls.Open((string)((Button)sender).Tag);
 
     private void Project_Click(object sender, RoutedEventArgs e) => ShowProjectRow(ProjectTile.IsChecked == true);
@@ -603,79 +571,64 @@ public partial class MainWindow
 
     // ---- System -------------------------------------------------------------
 
-    private void AddStatTile(Panel place, List<(TextBlock, TextBlock, TextBlock, LevelBar)> list, string name)
-    {
-        var title = new TextBlock { Text = name, Foreground = (Brush)FindResource("Muted") };
-        var value = new TextBlock { FontWeight = FontWeights.SemiBold };
-        var note = new TextBlock { Foreground = (Brush)FindResource("Muted"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom };
-        var bar = new LevelBar { Thickness = 4, Height = 4, Margin = new Thickness(0, 5, 0, 0), IsHitTestVisible = false };
-        title.SetResourceReference(TextBlock.FontSizeProperty, "TimeFont");
-        value.SetResourceReference(TextBlock.FontSizeProperty, "TitleFont");
-        note.SetResourceReference(TextBlock.FontSizeProperty, "TimeFont");
-        place.Children.Add(new Border
-        {
-            Background = (Brush)FindResource("Tile"), CornerRadius = new CornerRadius(14), Margin = new Thickness(4), Padding = new Thickness(13, 0, 13, 0),
-            Child = new StackPanel
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Children = { title, new Grid { Children = { value, note } }, bar },
-            },
-        });
-        list.Add((title, value, note, bar));
-    }
-
     private async void UpdateUsage()
     {
         if (IsDemo || _counting) return;
         _counting = true;
-        if (_usageTiles[0].Value.Text == "")
-            foreach (var tile in _usageTiles) (tile.Value.Text, tile.Note.Text) = ("…", "counting");
+        if (ClaudeTokens.Text == "")
+        {
+            (ClaudeTokens.Text, ClaudeNote.Text) = ("…", "counting");
+            ShowCodex([]);
+        }
         try { ShowUsage(await Task.Run(_usage.Read)); }
         finally { _counting = false; }
     }
 
     internal void ShowUsage(UsageNumbers usage)
     {
-        Claude(0, usage.FiveHours, usage.ShortLimit);
-        Claude(1, usage.SevenDays, usage.LongLimit);
-        for (int i = 0; i < 2; i++)
-        {
-            var (title, value, note, bar) = _usageTiles[i + 2];
-            var limit = usage.Codex.ElementAtOrDefault(i);
-            title.Text = limit is null ? i == 0 ? "Codex, 5-hour limit" : "Codex, 7-day limit" : $"Codex, {limit.Name} limit";
-            value.Text = limit is null ? "–" : $"{limit.Used:F0}%";
-            note.Text = limit is null ? "no data yet" : limit.Resets > DateTime.Now ? When(limit.Resets.Value) : "used";
-            value.Foreground = limit?.Used >= 100 ? Frozen(Orange) : Brushes.White;
-            bar.Value = (limit?.Used ?? 0) / 100;
-        }
+        // The weekly limit lasts longer, so it is the one to wait for.
+        var reached = usage.LongLimit ?? usage.ShortLimit;
+        ClaudeTokens.Text = reached is null ? Short(usage.FiveHours) : "Limit";
+        ClaudeTokens.Foreground = Frozen(reached is null ? AppLook("claude").Color : Orange);
+        ClaudeNote.Text = reached is { } at ? When(at) : "tokens, 5 hours";
+        ClaudeUsage.ToolTip = $"Claude tokens on this PC: {Short(usage.FiveHours)} in the last 5 hours, {Short(usage.SevenDays)} in the last 7 days";
+        ShowCodex(usage.Codex);
 
-        void Claude(int tile, long tokens, DateTime? reached)
-        {
-            var (_, value, note, bar) = _usageTiles[tile];
-            bar.Visibility = Visibility.Collapsed; // Claude doesn't say how much is left.
-            value.Text = reached is null ? Short(tokens) : "Limit";
-            value.Foreground = reached is null ? Brushes.White : Frozen(Orange);
-            note.Text = reached is { } at ? When(at) : "tokens";
-        }
-        string When(DateTime at) => at.Date == DateTime.Today ? $"resets {Clock(at)}" : at.ToString(_settings.Clock24 ? "'until' ddd HH:mm" : "'until' ddd h tt", CultureInfo.InvariantCulture);
         static string Short(long n) => n < 1000 ? n.ToString() : n < 999_500 ? $"{n / 1e3:F0}K" : $"{n / 1e6:F1}M";
     }
+
+    private void ShowCodex(IReadOnlyList<CodexLimit> limits)
+    {
+        Set(CodexShort, CodexShortName, CodexShortNote, limits.ElementAtOrDefault(0), "Codex, 5 hours");
+        Set(CodexLong, CodexLongName, CodexLongNote, limits.ElementAtOrDefault(1), "Codex, 7 days");
+
+        void Set(Gauge dial, TextBlock name, TextBlock note, CodexLimit? limit, string usual)
+        {
+            name.Text = limit is null ? usual : $"Codex, {limit.Period}";
+            note.Text = limit is null ? "no data yet" : limit.Resets > DateTime.Now ? When(limit.Resets.Value) : "used";
+            dial.Show((limit?.Used ?? 0) / 100, limit is null ? "–" : $"{limit.Used:F0}%", limit?.Used >= 100 ? Frozen(Orange) : null);
+        }
+    }
+
+    private string When(DateTime at) => at.Date == DateTime.Today ? $"resets {Clock(at)}" : at.ToString(_settings.Clock24 ? "'until' ddd HH:mm" : "'until' ddd h tt", CultureInfo.InvariantCulture);
 
     private void UpdateStats() => ShowStats(_system.Read());
 
     internal void ShowStats(Stats s)
     {
-        Set(0, s.Cpu.ToString("P0"), $"{Environment.ProcessorCount} threads", s.Cpu);
-        Set(1, $"{s.MemoryUsedGb:F1} GB", $"of {s.MemoryTotalGb:F0} GB", s.MemoryUsedGb / s.MemoryTotalGb);
-        Set(2, $"{s.DiskFreeGb:F0} GB", "free", 1 - s.DiskFreeGb / s.DiskTotalGb);
-        Set(3, "↓ " + Speed(s.DownPerSecond), "↑ " + Speed(s.UpPerSecond), Math.Log10(1 + s.DownPerSecond) / 8);
+        CpuGauge.Show(s.Cpu, $"{s.Cpu * 100:F0}%");
+        MemoryGauge.Show(s.MemoryUsedGb / s.MemoryTotalGb, s.MemoryUsedGb.ToString(s.MemoryUsedGb < 100 ? "F1" : "F0", CultureInfo.InvariantCulture));
+        DiskGauge.Show(s.DiskFreeGb / s.DiskTotalGb, $"{s.DiskFreeGb:F0}");
+        bool slow = s.DownPerSecond < 1e6;
+        // The ring grows by the same step for every ten times the speed, up to 100 MB/s.
+        NetGauge.Show(Math.Log10(1 + s.DownPerSecond) / 8, (s.DownPerSecond / (slow ? 1e3 : 1e6)).ToString(slow ? "F0" : "F1", CultureInfo.InvariantCulture));
+        NetName.Text = slow ? "↓ KB/s" : "↓ MB/s";
 
-        void Set(int tile, string value, string note, double level)
-        {
-            _stats[tile].Value.Text = value;
-            _stats[tile].Note.Text = note;
-            _stats[tile].Bar.Value = level;
-        }
+        CpuGauge.ToolTip = $"{Environment.ProcessorCount} threads";
+        MemoryGauge.ToolTip = $"{s.MemoryUsedGb:F1} of {s.MemoryTotalGb:F0} GB in use";
+        DiskGauge.ToolTip = $"{s.DiskFreeGb:F0} of {s.DiskTotalGb:F0} GB free";
+        NetGauge.ToolTip = $"↓ {Speed(s.DownPerSecond)}, ↑ {Speed(s.UpPerSecond)}";
+
         static string Speed(double bytes) => bytes < 1e6 ? $"{bytes / 1e3:F0} KB/s" : $"{bytes / 1e6:F1} MB/s";
     }
 }

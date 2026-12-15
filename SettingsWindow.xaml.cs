@@ -17,6 +17,11 @@ public partial class SettingsWindow : Window
 
     private static readonly string[] WhatsNew =
     [
+        "New music page: a big cover, with its colours moving softly behind it",
+        "Claude, Codex, VS Code and Discord messages glow in the app's colour",
+        "System and usage are dials now",
+        "New controls page: turn the two dials, and click the gems between them",
+        "New calendar: scroll through the days, with today in the middle",
         "One page icon with an arrow on each side. After the last page comes the first again.",
         "A usage page for Claude and Codex: tokens, limits and when they reset",
         "Integrations are short and never show what was written: WhatsApp, Discord calls, Claude Code, Codex, VS Code and Antigravity",
@@ -29,7 +34,6 @@ public partial class SettingsWindow : Window
         "Type a timer: click 00:00 and the digits roll in from the right",
         "Auto-hide can leave a thin edge of the island in view",
         "Side sliders take the island's design. They drop in from the top, or stand at the screen edges.",
-        "The music page takes its background from the cover or video thumbnail",
         "Songs slide in and out when they change",
         "New icons, a soft glow on hover, and the island opens with a click",
         "Four island designs, transparency and a thin outline",

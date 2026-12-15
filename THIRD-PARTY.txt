@@ -26,3 +26,10 @@ SOFTWARE.
 
 
 NAudio (https://github.com/naudio/NAudio), MIT License, Copyright Mark Heath and contributors
+
+
+Logos
+
+The Claude logo belongs to Anthropic, the Codex logo to OpenAI. The WhatsApp and Discord logos
+belong to their owners too. They only show which app a message is about. Divi is not made or
+endorsed by any of these companies.

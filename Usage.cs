@@ -10,6 +10,9 @@ namespace Divi;
 public sealed record CodexLimit(double Used, double Minutes, DateTime? Resets)
 {
     public string Name => Minutes >= 1440 ? $"{Math.Round(Minutes / 1440)}-day" : Minutes >= 60 ? $"{Math.Round(Minutes / 60)}-hour" : "usage";
+    public string Period => Minutes >= 1440 ? Count(Minutes / 1440, "day") : Minutes >= 60 ? Count(Minutes / 60, "hour") : "limit";
+
+    private static string Count(double number, string unit) => Math.Round(number) is var n && n == 1 ? $"1 {unit}" : $"{n} {unit}s";
 }
 
 /// <param name="FiveHours">Claude tokens on this PC in the last 5 hours.</param>

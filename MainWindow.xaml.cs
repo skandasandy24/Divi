@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -16,7 +17,7 @@ namespace Divi;
 public partial class MainWindow : Window
 {
     private readonly record struct Shape(double Width, double Height, double Radius);
-    private sealed record Alert(UIElement Icon, string Title, string Text, Color Color, Action? Click);
+    private sealed record Alert(UIElement Icon, string Title, string Text, Color Color, Action? Click, bool Glow);
 
     private readonly Settings _settings;
     private readonly Dictionary<FrameworkElement, Shape> _shapes = [];
@@ -81,7 +82,8 @@ public partial class MainWindow : Window
         _collapse.Tick += (_, _) =>
         {
             // Reaching for a side slider is not leaving: stay open, and look again on the next tick.
-            if (_open && TimerWheel.InUse) return;
+            if (IsDemo) { _collapse.Stop(); return; } // The real mouse must not disturb the test pictures.
+            if (_open && (TimerWheel.InUse || Ribbon.InUse)) return;
             if (_open && (_beside || !_settings.SlidersAtEdges && (_brightnessLevel.InUse || _volumeLevel.InUse))) return;
             _collapse.Stop();
             SetOpen(_keepOpen);
@@ -161,25 +163,29 @@ public partial class MainWindow : Window
         Resources["TimeFont"] = 12 * text;
         Resources["HeaderClockFont"] = 14.5 * text;
         Resources["BigFont"] = 32 * text;
+        Resources["TimerFont"] = 25 * text;
         Resources["BigLine"] = 36 * text;
 
-        double song = Math.Max(60, 44 * text), time = 14 + 18 * text;
+        Resources["SongFont"] = 18 * text;
+        Resources["SongLine"] = 22 * text;
+        Resources["SongLines"] = 44 * text + 1;
+
+        double song = 116 + 60 * extra, time = 14 + 18 * text;
         SongRow.Height = new GridLength(song);
         TimeRow.Height = new GridLength(time);
         ElapsedColumn.Width = RemainingColumn.Width = new GridLength(46 * text);
 
         double open = 396 + 80 * extra;
-        double controls = BrightnessRow.Visibility == Visibility.Visible ? 288 : 258;
         _shapes[IdleView] = Sized(124 + 70 * extra, 34 + 12 * extra, 1);
         _shapes[LineView] = Sized(150, 8, 1);
         _shapes[CompactView] = Sized(212 + 70 * extra, 36 + 12 * extra, 1);
         _shapes[PeekView] = Sized(300 + 80 * extra, 60 + 24 * extra, 1);
         _shapes[SceneView] = Sized(296 + 70 * extra, 60 + 26 * extra, 1);
         _shapes[AlertView] = Sized(330 + 70 * extra, 66 + 30 * extra, 1);
-        _shapes[PlayerView] = Sized(open, 114 + song + time, 34);
+        _shapes[PlayerView] = Sized(open, 60 + song + time, 34);
         _shapes[TodayView] = Sized(open, 130 + 60 * extra, 34);
-        _shapes[CalendarView] = Sized(open, 266 + 60 * extra, 34);
-        _shapes[ControlsView] = Sized(open, controls, 34);
+        _shapes[CalendarView] = Sized(open, 54 + (_settings.Calendar ? 108 : 0) + (_settings.Timer ? 82 * text : 48), 34);
+        _shapes[ControlsView] = Sized(open, 228, 34);
         _shapes[SystemView] = _shapes[UsageView] = Sized(open, 208 + 60 * extra, 34);
         foreach (var (view, shape) in _shapes)
         {
@@ -201,10 +207,10 @@ public partial class MainWindow : Window
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
         Top = 0;
 
-        MonthPanel.Visibility = _settings.Calendar ? Visibility.Visible : Visibility.Collapsed;
+        Ribbon.Visibility = MonthPanel.Visibility = _settings.Calendar ? Visibility.Visible : Visibility.Collapsed;
         TimerPanel.Visibility = _settings.Timer ? Visibility.Visible : Visibility.Collapsed;
-        MonthColumn.Width = new GridLength(_settings.Calendar ? 1.5 : 0, GridUnitType.Star);
-        TimerColumn.Width = new GridLength(_settings.Timer ? 1 : 0, GridUnitType.Star);
+        TimerPanel.HorizontalAlignment = _settings.Calendar ? HorizontalAlignment.Right : HorizontalAlignment.Center;
+        DockPanel.SetDock(TimerPanel, _settings.Calendar ? Dock.Right : Dock.Top);
         if (!_settings.Timer) _timer.Cancel();
         if (!_settings.VolumeSlider) _volumeLevel.Leave();
         if (!_settings.BrightnessSlider) _brightnessLevel.Leave();
@@ -235,6 +241,7 @@ public partial class MainWindow : Window
         bool backdrop = _settings.AlbumTint && _settings.Music && Media.Track is not null;
         _fill = backdrop && _view == PlayerView ? Frozen(Color.FromArgb((byte)(alpha * 0.8), 0, 0, 0)) : plain;
         double shown = backdrop && _view == PlayerView ? 1 : 0; // The small island keeps its own colour.
+        Backdrop.Moving = shown > 0 && IsVisible && !_away;
         Backdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(shown * (1 - _settings.Transparency * 0.6), TimeSpan.FromMilliseconds(220)));
 
         _outline = null;
@@ -322,9 +329,20 @@ public partial class MainWindow : Window
     }
 
     /// <param name="click">What a click on it does. Without one, a click opens the island as usual.</param>
-    internal void ShowAlert(UIElement icon, string title, string text, Color color, double seconds = 3.5, Action? click = null)
+    /// <summary>Light in the app's colour, coming from behind its icon on the left.</summary>
+    private static RadialGradientBrush Glow(Color color)
     {
-        _alert = new(icon, title, text, color, click);
+        var glow = new RadialGradientBrush { Center = new(0.1, 0.5), GradientOrigin = new(0.1, 0.5), RadiusX = 0.5, RadiusY = 1.2 };
+        glow.GradientStops.Add(new(Color.FromArgb(0x96, color.R, color.G, color.B), 0));
+        glow.GradientStops.Add(new(Color.FromArgb(0x50, color.R, color.G, color.B), 0.45));
+        glow.GradientStops.Add(new(Color.FromArgb(0, color.R, color.G, color.B), 1));
+        glow.Freeze();
+        return glow;
+    }
+
+    internal void ShowAlert(UIElement icon, string title, string text, Color color, double seconds = 3.5, Action? click = null, bool glow = false)
+    {
+        _alert = new(icon, title, text, color, click, glow);
         _alertOver.Stop();
         _alertOver.Interval = TimeSpan.FromSeconds(seconds);
         _alertOver.Start();
@@ -429,6 +447,8 @@ public partial class MainWindow : Window
             AlertIcon.Foreground = Frozen(alert.Color);
             AlertTitle.Text = alert.Title;
             AlertText.Text = alert.Text;
+            AlertTitle.FontWeight = alert.Glow ? FontWeights.Bold : FontWeights.SemiBold;
+            AlertGlow.Fill = alert.Glow ? Glow(alert.Color) : null;
         }
 
         // A paused song stays reachable by hovering, but the resting pill goes back to the clock.

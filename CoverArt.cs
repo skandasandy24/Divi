@@ -7,49 +7,65 @@ namespace Divi;
 /// <summary>Turns a song cover or video thumbnail into the colours behind the music page.</summary>
 public static class CoverArt
 {
-    // Small on purpose: it is blurred anyway, and stretching it back up costs nothing.
+    // Small on purpose: it is only about the colours.
     private const int W = 56, H = 30;
     /// <summary>Brightest the background may get, so white text always stays readable.</summary>
-    private const double MaxBrightness = 0.46;
+    private const double MaxBrightness = 0.42;
+    public const int Colors = 5;
+
+    /// <summary>Slate blues for players that don't share a picture.</summary>
+    private static readonly Color[] Calm =
+        [Color.FromRgb(44, 54, 80), Color.FromRgb(62, 74, 104), Color.FromRgb(30, 38, 62), Color.FromRgb(58, 62, 96), Color.FromRgb(36, 56, 78)];
 
     public static readonly Color DefaultAccent = Color.FromRgb(0xC8, 0xC8, 0xD0);
 
-    /// <summary>The cover, softly blurred and fading to transparent towards the lower right.</summary>
-    public static BitmapSource Backdrop(BitmapSource? art)
+    /// <summary>The cover's main colours, the most common first, dark enough for white text on top.</summary>
+    public static Color[] Palette(BitmapSource? art)
     {
-        double[] r = new double[W * H], g = new double[W * H], b = new double[W * H];
-        if (art is null) Plain(r, g, b);
-        else
-        {
-            var small = Shrink(art);
-            for (int i = 0; i < W * H; i++) (b[i], g[i], r[i]) = (small[i * 4], small[i * 4 + 1], small[i * 4 + 2]);
-            foreach (var channel in new[] { r, g, b }) Blur(channel);
-        }
+        if (art is null) return Calm;
+        var pixels = Shrink(art);
+        var colors = new (double R, double G, double B)[W * H];
+        for (int i = 0; i < colors.Length; i++) colors[i] = (pixels[i * 4 + 2], pixels[i * 4 + 1], pixels[i * 4]);
 
-        // One dimming for the whole picture. Dimming only the bright parts turns yellow into olive.
-        double brightest = 0;
-        for (int i = 0; i < W * H; i++) brightest = Math.Max(brightest, (0.2126 * r[i] + 0.7152 * g[i] + 0.0722 * b[i]) / 255);
-        double dim = Math.Min(1, MaxBrightness / Math.Max(brightest, 0.01));
-
-        var pixels = new byte[W * H * 4];
-        for (int y = 0; y < H; y++)
+        // Starts from colours that are far apart, then moves each to the middle of the pixels nearest to it.
+        var main = new (double R, double G, double B)[Colors];
+        main[0] = (colors.Average(c => c.R), colors.Average(c => c.G), colors.Average(c => c.B));
+        for (int k = 1; k < Colors; k++) main[k] = colors.MaxBy(c => main.Take(k).Min(m => Apart(c, m)));
+        var count = new int[Colors];
+        for (int turn = 0; turn < 8; turn++)
         {
-            for (int x = 0; x < W; x++)
+            var sum = new (double R, double G, double B)[Colors];
+            Array.Clear(count);
+            foreach (var c in colors)
             {
-                int i = y * W + x;
-                double grey = 0.2126 * r[i] + 0.7152 * g[i] + 0.0722 * b[i];
-                double Rich(double c) => Math.Clamp(grey + (c - grey) * 1.45, 0, 255);
-                double red = Rich(r[i]), green = Rich(g[i]), blue = Rich(b[i]);
-                double alpha = 1 - 0.55 * (0.65 * x / W + 0.35 * y / H);
-                pixels[i * 4] = (byte)(blue * dim * alpha);
-                pixels[i * 4 + 1] = (byte)(green * dim * alpha);
-                pixels[i * 4 + 2] = (byte)(red * dim * alpha);
-                pixels[i * 4 + 3] = (byte)(255 * alpha);
+                int near = 0;
+                for (int k = 1; k < Colors; k++) if (Apart(c, main[k]) < Apart(c, main[near])) near = k;
+                sum[near] = (sum[near].R + c.R, sum[near].G + c.G, sum[near].B + c.B);
+                count[near]++;
             }
+            for (int k = 0; k < Colors; k++) if (count[k] > 0) main[k] = (sum[k].R / count[k], sum[k].G / count[k], sum[k].B / count[k]);
         }
-        var result = BitmapSource.Create(W, H, 96, 96, PixelFormats.Pbgra32, null, pixels, W * 4);
-        result.Freeze();
-        return result;
+
+        // A colour of a few pixels only is not one of the cover's colours.
+        var found = main.Select((c, k) => (Color: c, Count: count[k])).Where(m => m.Count > W * H / 60).OrderByDescending(m => m.Count).Select(m => m.Color).ToList();
+        double brightest = found.Max(Light);
+        double dim = Math.Min(1, MaxBrightness * 255 / Math.Max(brightest, 1));
+        return [.. Enumerable.Range(0, Colors).Select(k => Deep(found[k % found.Count], dim))];
+    }
+
+    private static double Apart((double R, double G, double B) a, (double R, double G, double B) b) =>
+        (a.R - b.R) * (a.R - b.R) + (a.G - b.G) * (a.G - b.G) + (a.B - b.B) * (a.B - b.B);
+
+    private static double Light((double R, double G, double B) c) => 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B;
+
+    /// <summary>Darker and richer. Dark yellow looks olive, so yellow also turns a little to orange.</summary>
+    private static Color Deep((double R, double G, double B) c, double dim)
+    {
+        double grey = Light(c), red = Rich(c.R), green = Rich(c.G), blue = Rich(c.B);
+        if (red >= green && green > blue) green = blue + (green - blue) * (1 - 0.8 * (1 - dim) * (green - blue) / (red - blue));
+        return Color.FromRgb((byte)(red * dim), (byte)(green * dim), (byte)(blue * dim));
+
+        double Rich(double part) => Math.Clamp(grey + (part - grey) * 1.3, 0, 255);
     }
 
     /// <summary>The cover's strongest colour, brightened enough to read on black.</summary>
@@ -86,39 +102,5 @@ public static class CoverArt
         var pixels = new byte[W * H * 4];
         small.CopyPixels(pixels, W * 4, 0);
         return pixels;
-    }
-
-    /// <summary>Three box blurs in each direction come very close to a true soft blur.</summary>
-    private static void Blur(double[] channel)
-    {
-        const int reach = 6;
-        var copy = new double[channel.Length];
-        for (int pass = 0; pass < 3; pass++)
-        {
-            for (int y = 0; y < H; y++)
-                for (int x = 0; x < W; x++)
-                {
-                    double sum = 0;
-                    for (int k = -reach; k <= reach; k++) sum += channel[y * W + Math.Clamp(x + k, 0, W - 1)];
-                    copy[y * W + x] = sum / (reach * 2 + 1);
-                }
-            for (int y = 0; y < H; y++)
-                for (int x = 0; x < W; x++)
-                {
-                    double sum = 0;
-                    for (int k = -reach; k <= reach; k++) sum += copy[Math.Clamp(y + k, 0, H - 1) * W + x];
-                    channel[y * W + x] = sum / (reach * 2 + 1);
-                }
-        }
-    }
-
-    /// <summary>A calm slate blue for players that don't share a picture.</summary>
-    private static void Plain(double[] r, double[] g, double[] b)
-    {
-        for (int i = 0; i < r.Length; i++)
-        {
-            double across = (double)(i % W) / W;
-            (r[i], g[i], b[i]) = (62 - 24 * across, 74 - 26 * across, 104 - 30 * across);
-        }
     }
 }

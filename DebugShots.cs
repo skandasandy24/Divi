@@ -41,10 +41,12 @@ internal static class DebugShots
         island.ShowLevels(0.62, false, 0.8);
         island.CheckBattery((76, false));
         island.ShowStats(new(0.23, 7.4, 16, 182, 476, 2_400_000, 180_000));
-        MainWindow.SetTile(island.WifiTile, "Wi-Fi", "Example network", true, true);
-        MainWindow.SetTile(island.BluetoothTile, "Bluetooth", "On", true, true);
-        MainWindow.SetTile(island.ProjectTile, "Project", "Second screen", false, true);
-        MainWindow.SetTile(island.MicTile, "Microphone", "Muted", false, true);
+        MainWindow.SetTile(island.WifiTile, "wifi-high", "Wi-Fi", "Example network", true, true);
+        MainWindow.SetTile(island.BluetoothTile, "bluetooth", "Bluetooth", "On", true, true);
+        MainWindow.SetTile(island.ProjectTile, "monitor", "Second screen", "", false, true);
+        MainWindow.SetTile(island.MicTile, "microphone-slash", "Microphone", "Muted", false, true);
+        MainWindow.SetTile(island.DarkButton, "circle-half", "Dark mode", "On", true, true);
+        island.ShowControlNote("Example network");
 
         foreach (var design in Enum.GetValues<IslandDesign>())
         {
@@ -103,7 +105,7 @@ internal static class DebugShots
             () => island.EventAlert(new("vscode", "failed", "")), () => island.EventAlert(new("antigravity", "ok", "")),
             () => island.WhatsAppAlert(new("Example Friend", MessageWatch.Describe("\U0001F4F7 Photo"), "")),
             () => island.CallAlert("Example User", false),
-            () => island.EventAlert(new("claude", "limit", "5-hour limit, resets 2:40pm")), () => island.EventAlert(new("codex", "answered", "92% of the 5-hour limit used")),
+            () => island.EventAlert(new("claude", "limit", "Weekly limit, resets 2:40pm")), () => island.EventAlert(new("claude", "limit", "Resets 2:40pm")), () => island.EventAlert(new("codex", "answered", "92% of the 5-hour limit used")),
         };
         for (int i = 0; i < alerts.Length; i++)
         {
@@ -161,6 +163,12 @@ internal static class DebugShots
         island.SetOpen(true);
         island.GoTo(MainWindow.Page.Now);
         await Shot(island, folder, "4a-before");
+        for (int i = 1; i <= 4; i++) await Shot(island, folder, $"W-moving-{i}", 1200);
+        var self = System.Diagnostics.Process.GetCurrentProcess();
+        var worked = self.TotalProcessorTime;
+        await Task.Delay(5000);
+        self.Refresh();
+        File.WriteAllText(Path.Combine(folder, "moving-cpu.txt"), $"{(self.TotalProcessorTime - worked).TotalSeconds / 5:P1} of one core while the music background moves");
         island.Media.LoadDemo(Wide(), "Example Video With A Much Longer Title Than Fits", "Example Channel");
         for (int i = 1; i <= 4; i++) await Shot(island, folder, $"4b-slide-{i}", 70);
         await Shot(island, folder, "4c-after");
@@ -181,6 +189,19 @@ internal static class DebugShots
         island.SetOpen(true);
         island.GoTo(MainWindow.Page.Calendar);
         await Shot(island, folder, "5a-calendar");
+        island.Ribbon.GoTo(DateTime.Today.AddDays(5));
+        for (int i = 1; i <= 3; i++) await Shot(island, folder, $"5a-day-moving-{i}", 60);
+        await Shot(island, folder, "5a-day-in5");
+        island.Ribbon.GoTo(DateTime.Today.AddDays(40));
+        await Shot(island, folder, "5a-day-in40");
+        island.Ribbon.GoTo(DateTime.Today);
+        await Shot(island, folder, "5a-day-back");
+        settings.Timer = false;
+        await Shot(island, folder, "5a-only-days");
+        settings.Timer = true;
+        settings.Calendar = false;
+        await Shot(island, folder, "5a-only-timer");
+        settings.Calendar = true;
         island.TimerWheel.StartTyping();
         foreach (int digit in new[] { 1, 2, 3, 4 })
         {
@@ -197,6 +218,10 @@ internal static class DebugShots
         island.GoTo(MainWindow.Page.Controls);
         island.ShowProjectRow(true);
         await Shot(island, folder, "5d-project");
+        island.ShowProjectRow(false);
+        island.ShowLevels(0.3, true, null);
+        await Shot(island, folder, "5d-muted-no-brightness");
+        island.ShowLevels(0.62, false, 0.8);
         island.SetOpen(false);
         await Shot(island, folder, "5e-music-timer");
         island.Media.ClearDemo();

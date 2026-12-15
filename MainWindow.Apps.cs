@@ -18,9 +18,9 @@ public partial class MainWindow
     private static (string Name, string Icon, Color Color) AppLook(string app) => app switch
     {
         "whatsapp" => ("WhatsApp", "whatsapp-logo", Color.FromRgb(0x25, 0xD3, 0x66)),
-        "discord" => ("Discord", "discord-logo", Color.FromRgb(0x7C, 0x87, 0xFF)),
-        "claude" => ("Claude", "sparkle", Color.FromRgb(0xD9, 0x77, 0x57)),
-        "codex" => ("Codex", "robot", Colors.White),
+        "discord" => ("Discord", "discord-logo", Color.FromRgb(0x8F, 0x5C, 0xFF)),
+        "claude" => ("Claude", "claude", Color.FromRgb(0xD9, 0x77, 0x57)),
+        "codex" => ("Codex", "codex", Color.FromRgb(0x6C, 0x7B, 0xFF)),
         "antigravity" => ("Antigravity", "rocket-launch", Color.FromRgb(0x8A, 0xB4, 0xF8)),
         _ => ("VS Code", "code", Color.FromRgb(0x3D, 0xA9, 0xFC)),
     };
@@ -68,16 +68,18 @@ public partial class MainWindow
         var (name, icon, color) = AppLook(message.App);
         string text = (message.Text ?? "").ReplaceLineEndings(" ").Trim();
         if (text.Length > 100) text = text[..100];
-        (string title, string note) = message.Kind switch
+        string note = message.Kind switch
         {
-            "answered" => ($"{name} answered", text == "" ? "Ready for you" : text),
-            "limit" => ($"{name} hit its limit", text == "" ? "Wait until it resets" : text),
-            "ok" => (text == "" ? "Command finished" : $"{text} finished", name),
-            "failed" => (text == "" ? "Command failed" : $"{text} failed", name),
-            _ => ("", ""),
+            "answered" => text == "" ? "answered" : $"answered, {text}",
+            "limit" => text == "" ? "hit its limit" : text.StartsWith("Resets") ? $"hit its limit, r{text[1..]}" : $"hit its {char.ToLowerInvariant(text[0])}{text[1..]}",
+            "ok" => $"{(text == "" ? "command" : text)} finished",
+            "failed" => $"{(text == "" ? "command" : text)} failed",
+            _ => "",
         };
-        if (title == "") return;
-        ShowAlert(new Icon(icon, 30), title, note, message.Kind switch { "failed" => Red, "limit" => Orange, _ => color }, message.Kind == "limit" ? 7 : 4.5);
+        if (note == "") return;
+        // A white logo with the app's colour as the light behind it.
+        var logo = new Icon(icon == "codex" ? "codex-white" : icon, 32) { Foreground = Brushes.White };
+        ShowAlert(logo, name, note, message.Kind switch { "failed" => Red, "limit" => Orange, _ => color }, message.Kind == "limit" ? 7 : 4.5, glow: true);
     }
 
     internal void WhatsAppAlert(ChatMessage message)
@@ -90,7 +92,7 @@ public partial class MainWindow
     internal void CallAlert(string who, bool joined)
     {
         var (_, icon, color) = AppLook("discord");
-        ShowAlert(new Icon(icon, 30), who, joined ? "Joined the call" : "Left the call", joined ? color : CoverArt.DefaultAccent);
+        ShowAlert(new Icon(icon, 32) { Foreground = Brushes.White }, who, joined ? "joined the call" : "left the call", color, glow: true);
     }
 
     private static void Launch(string what, string arguments = "")

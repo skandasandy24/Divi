@@ -4,7 +4,7 @@ A Dynamic Island for Windows. A small pill at the top of the screen shows the ti
 
 ## What it does
 
-- Music: cover art, playback buttons and bars that follow the sound
+- Music: a big cover with its colours moving behind it, playback buttons and bars that follow the sound
 - Calendar, and a timer you type like on a phone
 - Controls for Wi-Fi, Bluetooth, second screen, microphone, volume and brightness
 - Processor, memory, storage and network at a glance

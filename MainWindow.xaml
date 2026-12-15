@@ -59,19 +59,6 @@
             </Setter>
         </Style>
 
-        <!-- Round switches stand out while on -->
-        <Style x:Key="SwitchButton" TargetType="ToggleButton" BasedOn="{StaticResource IconButton}">
-            <Setter Property="Background" Value="{StaticResource Tile}" />
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="Width" Value="40" />
-            <Style.Triggers>
-                <Trigger Property="IsChecked" Value="True">
-                    <Setter Property="Background" Value="White" />
-                    <Setter Property="Foreground" Value="Black" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
         <!-- Pill with words on it -->
         <Style x:Key="TextButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
@@ -82,32 +69,65 @@
             <Setter Property="Height" Value="32" />
         </Style>
 
-        <!-- Wide switch. Tag is the icon; the name and state are the content. -->
-        <Style x:Key="TileButton" TargetType="ToggleButton">
+        <!-- A button cut like a gem. White while it is on. -->
+        <Style x:Key="PlayerButton" TargetType="Button">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Foreground" Value="White" />
-            <Setter Property="Background" Value="{StaticResource Tile}" />
-            <Setter Property="Height" Value="46" />
-            <Setter Property="Margin" Value="4" />
+            <Setter Property="Background" Value="#30FFFFFF" />
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Ellipse Fill="{TemplateBinding Background}" />
+                            <Ellipse x:Name="Light" Fill="{StaticResource Glow}" Opacity="0" IsHitTestVisible="False" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Light" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="0.9" ScaleY="0.9" /></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="GemButton" TargetType="ToggleButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
-                        <Border Background="{TemplateBinding Background}" CornerRadius="23" Padding="8,0,12,0">
-                            <DockPanel>
-                                <Grid Width="30" Height="30" Margin="0,0,10,0">
-                                    <Ellipse x:Name="Circle" Fill="#2EFFFFFF" />
-                                    <ContentPresenter Content="{TemplateBinding Tag}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    <Ellipse x:Name="Light" Fill="{StaticResource Glow}" Margin="-8" Opacity="0" IsHitTestVisible="False" />
-                                </Grid>
-                                <ContentPresenter VerticalAlignment="Center" />
-                            </DockPanel>
-                        </Border>
+                        <Grid>
+                            <Path x:Name="Gem" Data="M 20,1.5 L 37,11.2 L 37,30.8 L 20,40.5 L 3,30.8 L 3,11.2 Z" Fill="#26FFFFFF"
+                                  Stroke="#26FFFFFF" StrokeThickness="3" StrokeLineJoin="Round" />
+                            <Ellipse x:Name="Light" Fill="{StaticResource Glow}" Opacity="0" Width="34" Height="34" IsHitTestVisible="False" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Light" Property="Opacity" Value="1" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Circle" Property="Fill" Value="#0A84FF" />
+                                <Setter TargetName="Gem" Property="Fill" Value="White" />
+                                <Setter TargetName="Gem" Property="Stroke" Value="White" />
+                                <Setter Property="Foreground" Value="Black" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="0.9" ScaleY="0.9" /></Setter.Value>
+                                </Setter>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter Property="Opacity" Value="0.4" />
@@ -135,11 +155,8 @@
             </Grid.ContextMenu>
 
             <Grid x:Name="Views">
-                <!-- The cover or thumbnail, blurred, behind anything about music -->
-                <Grid x:Name="Backdrop" VerticalAlignment="Top" HorizontalAlignment="Center" IsHitTestVisible="False" Opacity="0">
-                    <Image x:Name="BackdropOld" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
-                    <Image x:Name="BackdropNew" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality" />
-                </Grid>
+                <!-- The cover's colours, moving slowly behind the music page -->
+                <local:Mood x:Name="Backdrop" VerticalAlignment="Top" HorizontalAlignment="Center" Opacity="0" />
 
                 <!-- Resting: the time, or the countdown -->
                 <Grid x:Name="IdleView">
@@ -194,6 +211,8 @@
 
                 <!-- Short message: charger, headphones, timer -->
                 <Grid x:Name="AlertView">
+                    <!-- Reaches past the edges, where the island's own shape cuts it off -->
+                    <Rectangle x:Name="AlertGlow" Margin="-12" IsHitTestVisible="False" />
                     <DockPanel Margin="22,0" VerticalAlignment="Center">
                         <ContentControl x:Name="AlertIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,14,0" />
                         <StackPanel VerticalAlignment="Center">
@@ -205,17 +224,17 @@
 
                 <!-- Music, open -->
                 <Grid x:Name="PlayerView">
-                    <Grid Margin="20,56,20,10">
+                    <Grid Margin="24,50,24,10">
                         <Grid.RowDefinitions>
                             <RowDefinition x:Name="SongRow" />
                             <RowDefinition x:Name="TimeRow" />
-                            <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <Image x:Name="SongGhost" Stretch="Fill" IsHitTestVisible="False" Opacity="0" />
                         <DockPanel x:Name="SongPanel">
-                            <Border x:Name="PlayerArt" Width="60" Height="60" CornerRadius="13" Margin="0,0,14,0" />
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock x:Name="TitleText" FontSize="{DynamicResource TitleFont}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <Border x:Name="PlayerArt" VerticalAlignment="Center" CornerRadius="15" Margin="0,0,18,0" />
+                            <StackPanel VerticalAlignment="Top">
+                                <TextBlock x:Name="TitleText" FontSize="{DynamicResource SongFont}" FontWeight="Bold" TextTrimming="CharacterEllipsis"
+                                           TextWrapping="Wrap" MaxHeight="{DynamicResource SongLines}" LineHeight="{DynamicResource SongLine}" LineStackingStrategy="BlockLineHeight" />
                                 <TextBlock x:Name="ArtistText" FontSize="{DynamicResource BodyFont}" Foreground="#C8FFFFFF"
                                            TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
                             </StackPanel>
@@ -238,11 +257,11 @@
                             </Grid>
                         </Grid>
 
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Button x:Name="BackButton" Style="{StaticResource IconButton}" Margin="8,0" Content="{local:IconOf skip-back, Size=21}" ToolTip="Previous" Click="Previous_Click" />
-                            <Button x:Name="PlayButton" Style="{StaticResource IconButton}" Margin="8,0" Content="{local:IconOf play, Size=28}"
-                                    ToolTip="Play or pause" Click="PlayPause_Click" />
-                            <Button x:Name="NextButton" Style="{StaticResource IconButton}" Margin="8,0" Content="{local:IconOf skip-forward, Size=21}" ToolTip="Next" Click="Next_Click" />
+                        <StackPanel x:Name="PlayerButtons" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                            <Button x:Name="BackButton" Style="{StaticResource PlayerButton}" Content="{local:IconOf skip-back, Size=17}" ToolTip="Previous" Click="Previous_Click" />
+                            <Button x:Name="PlayButton" Style="{StaticResource PlayerButton}" Width="46" Height="46" Margin="9,0" Background="White" Foreground="Black"
+                                    Content="{local:IconOf play, Size=21}" ToolTip="Play or pause" Click="PlayPause_Click" />
+                            <Button x:Name="NextButton" Style="{StaticResource PlayerButton}" Content="{local:IconOf skip-forward, Size=17}" ToolTip="Next" Click="Next_Click" />
                         </StackPanel>
                     </Grid>
                 </Grid>
@@ -258,86 +277,129 @@
 
                 <!-- Calendar and timer -->
                 <Grid x:Name="CalendarView">
-                    <Grid Margin="20,56,20,14">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition x:Name="MonthColumn" />
-                            <ColumnDefinition x:Name="TimerColumn" />
-                        </Grid.ColumnDefinitions>
-                        <DockPanel x:Name="MonthPanel">
-                            <DockPanel DockPanel.Dock="Top" Margin="6,0,0,2">
-                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26"
-                                        Content="{local:IconOf caret-right, Size=13}" ToolTip="Next month" Click="NextMonth_Click" />
-                                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26"
-                                        Content="{local:IconOf caret-left, Size=13}" ToolTip="Previous month" Click="PreviousMonth_Click" />
-                                <TextBlock x:Name="MonthTitle" FontSize="{DynamicResource BodyFont}" FontWeight="SemiBold" VerticalAlignment="Center"
-                                           Background="Transparent" MouseLeftButtonDown="MonthTitle_Click" ToolTip="Back to today" />
-                            </DockPanel>
-                            <UniformGrid x:Name="Days" Columns="7" />
+                    <DockPanel Margin="20,46,20,8">
+                        <local:DayRibbon x:Name="Ribbon" DockPanel.Dock="Top" Height="108" />
+                        <DockPanel>
+                            <StackPanel x:Name="TimerPanel" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <StackPanel x:Name="TimerSetup" Orientation="Horizontal">
+                                    <local:TimeWheel x:Name="TimerWheel" FontSize="{DynamicResource TimerFont}" VerticalAlignment="Center"
+                                                     ToolTip="Click and type minutes and seconds, or scroll a digit" />
+                                    <Button x:Name="StartButton" Style="{StaticResource TextButton}" Width="66" Margin="12,0,0,0" Background="White" Foreground="Black"
+                                            Content="Start" IsEnabled="False" Click="StartTimer_Click" />
+                                </StackPanel>
+                                <StackPanel x:Name="TimerRunning" Orientation="Horizontal">
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="TimerText" FontSize="{DynamicResource TimerFont}" FontWeight="Bold" Foreground="#FFB340" HorizontalAlignment="Right" />
+                                        <TextBlock x:Name="TimerEnds" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                    <Button x:Name="PauseButton" Style="{StaticResource TextButton}" Width="66" Margin="12,0,0,0" Background="White" Foreground="Black" Content="Pause" Click="PauseTimer_Click" />
+                                    <Button Style="{StaticResource TextButton}" Width="60" Margin="6,0,0,0" Content="Cancel" Click="CancelTimer_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel x:Name="MonthPanel" VerticalAlignment="Center" Margin="6,0,0,0" Background="Transparent"
+                                        MouseLeftButtonDown="MonthTitle_Click" ToolTip="Back to today">
+                                <TextBlock x:Name="MonthTitle" FontSize="{DynamicResource TitleFont}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="DayNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
                         </DockPanel>
-                        <Grid x:Name="TimerPanel" Grid.Column="1">
-                            <StackPanel x:Name="TimerSetup" VerticalAlignment="Center" Margin="18,0,0,0">
-                                <TextBlock Text="Timer" FontSize="{DynamicResource BodyFont}" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                <local:TimeWheel x:Name="TimerWheel" FontSize="{DynamicResource BigFont}" HorizontalAlignment="Center" Margin="0,2,0,0"
-                                                 ToolTip="Click and type minutes and seconds, or scroll a digit" />
-                                <Button x:Name="StartButton" Style="{StaticResource TextButton}" Margin="0,6,0,0" Background="White" Foreground="Black"
-                                        Content="Start" IsEnabled="False" Click="StartTimer_Click" />
-                            </StackPanel>
-                            <StackPanel x:Name="TimerRunning" VerticalAlignment="Center" Margin="18,0,0,0">
-                                <TextBlock x:Name="TimerText" FontSize="{DynamicResource BigFont}" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                                <TextBlock x:Name="TimerEnds" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
-                                <Button x:Name="PauseButton" Style="{StaticResource TextButton}" Margin="0,12,0,0" Background="White" Foreground="Black" Content="Pause" Click="PauseTimer_Click" />
-                                <Button Style="{StaticResource TextButton}" Margin="0,6,0,0" Content="Cancel" Click="CancelTimer_Click" />
-                            </StackPanel>
-                        </Grid>
-                    </Grid>
+                    </DockPanel>
                 </Grid>
 
-                <!-- Control center -->
+                <!-- Control center: two dials with gems between them -->
                 <Grid x:Name="ControlsView">
-                    <StackPanel Margin="20,58,20,0">
-                        <UniformGrid Columns="2" Margin="-4,-4,-4,4">
-                            <ToggleButton x:Name="WifiTile" Style="{StaticResource TileButton}" Tag="{local:IconOf wifi-high, Size=17}" Click="Wifi_Click" />
-                            <ToggleButton x:Name="BluetoothTile" Style="{StaticResource TileButton}" Tag="{local:IconOf bluetooth, Size=17}" Click="Bluetooth_Click" />
-                            <ToggleButton x:Name="ProjectTile" Style="{StaticResource TileButton}" Tag="{local:IconOf monitor, Size=17}" Click="Project_Click" />
-                            <ToggleButton x:Name="MicTile" Style="{StaticResource TileButton}" Tag="{local:IconOf microphone, Size=17}" Click="Mic_Click" />
-                        </UniformGrid>
-                        <Grid Height="36" Margin="0,2,0,10">
-                            <UniformGrid x:Name="QuickRow" Rows="1" Margin="-11.6,0">
-                                <ToggleButton x:Name="DarkButton" Style="{StaticResource SwitchButton}" Content="{local:IconOf circle-half, Size=18}" ToolTip="Dark mode" Click="Dark_Click" />
-                                <ToggleButton x:Name="AwakeButton" Style="{StaticResource SwitchButton}" Content="{local:IconOf coffee, Size=18}" ToolTip="Keep the screen awake" Click="Awake_Click" />
-                                <Button Style="{StaticResource IconButton}" Width="40" Background="{StaticResource Tile}" Content="{local:IconOf camera, Size=18}" ToolTip="Screenshot" Tag="ms-screenclip:" Click="Open_Click" />
-                                <Button Style="{StaticResource IconButton}" Width="40" Background="{StaticResource Tile}" Content="{local:IconOf moon-stars, Size=18}" ToolTip="Night light settings" Tag="ms-settings:nightlight" Click="Open_Click" />
-                                <Button Style="{StaticResource IconButton}" Width="40" Background="{StaticResource Tile}" Content="{local:IconOf headphones, Size=18}" ToolTip="Sound output settings" Tag="ms-settings:sound" Click="Open_Click" />
-                                <Button Style="{StaticResource IconButton}" Width="40" Background="{StaticResource Tile}" Content="{local:IconOf lock-key, Size=18}" ToolTip="Lock the PC" Click="Lock_Click" />
-                            </UniformGrid>
+                    <StackPanel Margin="22,50,22,0" ToolTipService.IsEnabled="False">
+                        <Grid Height="122">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <local:Dial x:Name="VolumeDial" Width="106" Height="106" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
+                            <Canvas x:Name="Gems" Grid.Column="1" Width="128" Height="117" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ToggleButton x:Name="WifiTile" Style="{StaticResource GemButton}" Canvas.Left="22" Canvas.Top="0" Content="{local:IconOf wifi-high, Size=18}" Click="Wifi_Click" />
+                                <ToggleButton x:Name="BluetoothTile" Style="{StaticResource GemButton}" Canvas.Left="66" Canvas.Top="0" Content="{local:IconOf bluetooth, Size=18}" Click="Bluetooth_Click" />
+                                <ToggleButton x:Name="MicTile" Style="{StaticResource GemButton}" Canvas.Left="0" Canvas.Top="37.5" Content="{local:IconOf microphone, Size=18}" Click="Mic_Click" />
+                                <ToggleButton x:Name="LockButton" Style="{StaticResource GemButton}" Canvas.Left="44" Canvas.Top="37.5" Content="{local:IconOf lock-key, Size=18}" Click="Lock_Click" />
+                                <ToggleButton x:Name="ProjectTile" Style="{StaticResource GemButton}" Canvas.Left="88" Canvas.Top="37.5" Content="{local:IconOf monitor, Size=18}" Click="Project_Click" />
+                                <ToggleButton x:Name="DarkButton" Style="{StaticResource GemButton}" Canvas.Left="22" Canvas.Top="75" Content="{local:IconOf circle-half, Size=18}" Click="Dark_Click" />
+                                <ToggleButton x:Name="AwakeButton" Style="{StaticResource GemButton}" Canvas.Left="66" Canvas.Top="75" Content="{local:IconOf coffee, Size=18}" Click="Awake_Click" />
+                            </Canvas>
+                            <local:Dial x:Name="BrightnessDial" Grid.Column="2" Width="106" Height="106" VerticalAlignment="Center" AutomationProperties.Name="Brightness" />
+                        </Grid>
+                        <Grid Height="36" Margin="0,8,0,0">
+                            <DockPanel x:Name="QuickRow">
+                                <StackPanel x:Name="QuickButtons" DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Style="{StaticResource IconButton}" Width="36" Height="32" Content="{local:IconOf camera, Size=18}" ToolTip="Take a screenshot" Tag="ms-screenclip:" Click="Open_Click" />
+                                    <Button Style="{StaticResource IconButton}" Width="36" Height="32" Content="{local:IconOf moon-stars, Size=18}" ToolTip="Night light settings" Tag="ms-settings:nightlight" Click="Open_Click" />
+                                    <Button Style="{StaticResource IconButton}" Width="36" Height="32" Content="{local:IconOf headphones, Size=18}" ToolTip="Sound output settings" Tag="ms-settings:sound" Click="Open_Click" />
+                                </StackPanel>
+                                <TextBlock x:Name="ControlNote" FontSize="{DynamicResource BodyFont}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,8,0" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
                             <UniformGrid x:Name="ProjectRow" Rows="1" Margin="-3,0" Visibility="Collapsed">
-                                <Button Style="{StaticResource TextButton}" Margin="3,0" Content="PC only" Tag="PcOnly" Click="ProjectChoice_Click" />
-                                <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Duplicate" Tag="Duplicate" Click="ProjectChoice_Click" />
-                                <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Extend" Tag="Extend" Click="ProjectChoice_Click" />
-                                <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Second" ToolTip="Second screen only" Tag="SecondOnly" Click="ProjectChoice_Click" />
+                            <Button Style="{StaticResource TextButton}" Margin="3,0" Content="PC only" Tag="PcOnly" Click="ProjectChoice_Click" />
+                            <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Duplicate" Tag="Duplicate" Click="ProjectChoice_Click" />
+                            <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Extend" Tag="Extend" Click="ProjectChoice_Click" />
+                            <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Second" ToolTip="Second screen only" Tag="SecondOnly" Click="ProjectChoice_Click" />
                             </UniformGrid>
                         </Grid>
-                        <DockPanel Height="26">
-                            <Button x:Name="VolumeIcon" Style="{StaticResource IconButton}" Width="28" Height="26" ToolTip="Mute or unmute" Click="Mute_Click" />
-                            <TextBlock x:Name="VolumeText" DockPanel.Dock="Right" Width="46" TextAlignment="Right" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
-                            <local:LevelBar x:Name="VolumeBar" Margin="8,0,0,0" Height="24" />
-                        </DockPanel>
-                        <DockPanel x:Name="BrightnessRow" Height="26" Margin="0,4,0,0">
-                            <local:Icon Kind="sun" Size="18" Margin="5,0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="BrightnessText" DockPanel.Dock="Right" Width="46" TextAlignment="Right" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
-                            <local:LevelBar x:Name="BrightnessBar" Margin="8,0,0,0" Height="24" />
-                        </DockPanel>
                     </StackPanel>
                 </Grid>
 
                 <!-- Processor, memory, storage, network -->
                 <Grid x:Name="SystemView">
-                    <UniformGrid x:Name="StatTiles" Columns="2" Margin="16,54,16,12" />
+                    <Grid Margin="22,46,18,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="134" />
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center">
+                                <local:Gauge x:Name="CpuGauge" Width="124" Height="124" />
+                                <TextBlock x:Name="CpuName" Text="Processor" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="0,-8,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <local:Gauge x:Name="MemoryGauge" Width="64" Height="64" />
+                            <TextBlock x:Name="MemoryName" Text="Memory GB" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <local:Gauge x:Name="DiskGauge" Width="64" Height="64" />
+                            <TextBlock x:Name="DiskName" Text="GB free" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                            <local:Gauge x:Name="NetGauge" Width="64" Height="64" />
+                            <TextBlock x:Name="NetName" Text="↓ KB/s" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Grid>
                 </Grid>
 
                 <!-- Claude and Codex usage -->
                 <Grid x:Name="UsageView">
-                    <UniformGrid x:Name="UsageTiles" Columns="2" Margin="16,54,16,12" />
+                    <Grid Margin="16,46,16,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <local:Gauge x:Name="CodexShort" Width="98" Height="98" />
+                            <TextBlock x:Name="CodexShortName" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" />
+                            <TextBlock x:Name="CodexShortNote" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" />
+                        </StackPanel>
+                        <StackPanel x:Name="ClaudeUsage" Grid.Column="1" VerticalAlignment="Center" Background="Transparent">
+                            <StackPanel Height="98">
+                                <local:Icon Kind="claude" Size="34" Foreground="#D97757" HorizontalAlignment="Center" Margin="0,12,0,0" />
+                                <TextBlock x:Name="ClaudeTokens" HorizontalAlignment="Center" FontSize="{DynamicResource TimerFont}" FontWeight="Bold" />
+                            </StackPanel>
+                            <TextBlock x:Name="ClaudeName" Text="Claude" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" />
+                            <TextBlock x:Name="ClaudeNote" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <local:Gauge x:Name="CodexLong" Width="98" Height="98" />
+                            <TextBlock x:Name="CodexLongName" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" />
+                            <TextBlock x:Name="CodexLongNote" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" />
+                        </StackPanel>
+                    </Grid>
                 </Grid>
 
                 <!-- Shared top row of every open page -->

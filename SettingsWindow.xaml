@@ -190,7 +190,7 @@
                         </StackPanel>
                     </Border>
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OutlineFromAlbum}" IsEnabled="{Binding Outline}" Content="Colour the outline from the album art" Tag="White when nothing is playing" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlbumTint}" Content="Cover background" Tag="The song cover or video thumbnail, softly blurred behind the music" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlbumTint}" Content="Cover background" Tag="The colours of the song cover, moving softly behind the music" />
                     <Button Content="Reset appearance" Margin="0,12,0,0" Click="Reset_Click" />
                 </StackPanel>
 
@@ -200,7 +200,7 @@
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Music}" Content="Music" Tag="Song, artwork and playback buttons" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SongPeek}" IsEnabled="{Binding Music}" Content="Show new songs" Tag="The small island opens for a moment when the song changes" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SoundBars}" IsEnabled="{Binding Music}" Content="Bars follow the sound" Tag="Measured on this PC only, never recorded. Off shows a calm wave." />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Calendar}" Content="Calendar" Tag="A month view" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Calendar}" Content="Calendar" Tag="Days you can scroll through" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Timer}" Content="Timer" Tag="Countdown with pause and cancel" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" IsEnabled="{Binding Timer}" Content="Timer sound" Tag="A soft chime when the time is up" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Controls}" Content="Control center" Tag="Wi-Fi, Bluetooth, second screen, microphone, volume and brightness" />
@@ -245,13 +245,13 @@
                     <TextBlock Style="{StaticResource Group}" Text="Coding" />
                     <CheckBox x:Name="ClaudeBox" Uid="claude" Style="{StaticResource Switch}" AutomationProperties.Name="Claude Code" Click="Connect_Click">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                            <local:Icon Kind="sparkle" Size="18" Foreground="#D97757" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <local:Icon Kind="claude" Size="18" Foreground="#D97757" Margin="0,0,10,0" VerticalAlignment="Center" />
                             <TextBlock Text="Claude Code" VerticalAlignment="Center" />
                         </StackPanel>
                     </CheckBox>
                     <CheckBox x:Name="CodexBox" Uid="codex" Style="{StaticResource Switch}" AutomationProperties.Name="Codex" Click="Connect_Click">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                            <local:Icon Kind="robot" Size="18" Foreground="White" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <local:Icon Kind="codex" Size="18" Margin="0,0,10,0" VerticalAlignment="Center" />
                             <TextBlock Text="Codex" VerticalAlignment="Center" />
                         </StackPanel>
                     </CheckBox>
