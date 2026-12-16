@@ -179,10 +179,14 @@
                 </ContextMenu>
             </Grid.ContextMenu>
 
-            <Grid x:Name="Views">
-                <!-- The cover's colours, moving slowly behind the music page -->
-                <local:Mood x:Name="Backdrop" VerticalAlignment="Top" HorizontalAlignment="Center" Opacity="0" />
+            <!-- Light behind the content. It fills the whole sheet and has no size of its own, so whatever shape
+                 the sheet is cut to, the light reaches its edges. Never give these a width, height or margin. -->
+            <!-- The cover's colours, moving slowly behind the music page -->
+            <local:Mood x:Name="Backdrop" Opacity="0" />
+            <!-- The app's colour behind a message -->
+            <Rectangle x:Name="AlertGlow" IsHitTestVisible="False" Opacity="{Binding Opacity, ElementName=AlertView}" Visibility="{Binding Visibility, ElementName=AlertView}" />
 
+            <Grid x:Name="Views">
                 <!-- Resting: the time, or the countdown -->
                 <Grid x:Name="IdleView">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -236,8 +240,6 @@
 
                 <!-- Short message: charger, headphones, timer -->
                 <Grid x:Name="AlertView">
-                    <!-- Reaches past the edges, where the island's own shape cuts it off -->
-                    <Rectangle x:Name="AlertGlow" Margin="-12" IsHitTestVisible="False" />
                     <DockPanel Margin="22,0" VerticalAlignment="Center">
                         <ContentControl x:Name="AlertIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,14,0" />
                         <StackPanel VerticalAlignment="Center">

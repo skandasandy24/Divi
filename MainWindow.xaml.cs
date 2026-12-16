@@ -202,8 +202,6 @@ public partial class MainWindow : Window
             view.Height = shape.Height;
         }
         Header.Width = _shapes[TodayView].Width;
-        Backdrop.Width = _shapes[PlayerView].Width + 40;
-        Backdrop.Height = _shapes[PlayerView].Height + 8;
 
         // Spare room around the largest view for the spring to overshoot into.
         double gap = IslandShape.TopGap(_settings.Design), scale = _settings.PillSize;
@@ -211,6 +209,8 @@ public partial class MainWindow : Window
         Stage.Height = Math.Max(_shapes.Values.Max(s => s.Height), MonthHeight(6)) + gap + 26;
         Stage.LayoutTransform = new ScaleTransform(scale, scale);
         Views.Margin = new Thickness(0, gap, 0, 0);
+        var player = _shapes[PlayerView];
+        Backdrop.Home = new Rect((Stage.Width - player.Width) / 2 - 20, gap, player.Width + 40, player.Height + 8);
         Width = Math.Ceiling(Stage.Width * scale);
         Height = Math.Ceiling(Stage.Height * scale);
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
@@ -339,13 +339,19 @@ public partial class MainWindow : Window
 
     /// <param name="click">What a click on it does. Without one, a click opens the island as usual.</param>
     /// <summary>Light in the app's colour, coming from behind its icon on the left.</summary>
-    private static RadialGradientBrush Glow(Color color)
+    private RadialGradientBrush Glow(Color color)
     {
-        var glow = new RadialGradientBrush { Center = new(0.1, 0.5), GradientOrigin = new(0.1, 0.5), RadiusX = 0.5, RadiusY = 1.2 };
+        // Placed by the message, on a sheet that is larger than the island.
+        var (width, height, _) = _shapes[AlertView];
+        var icon = new Point((Stage.Width - width) / 2 - 12 + 0.1 * (width + 24), IslandShape.TopGap(_settings.Design) + height / 2);
+        var glow = new RadialGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute, Center = icon, GradientOrigin = icon,
+            RadiusX = 0.5 * (width + 24), RadiusY = 1.2 * (height + 24), Transform = _viewsShift,
+        };
         glow.GradientStops.Add(new(Color.FromArgb(0x96, color.R, color.G, color.B), 0));
         glow.GradientStops.Add(new(Color.FromArgb(0x50, color.R, color.G, color.B), 0.45));
         glow.GradientStops.Add(new(Color.FromArgb(0, color.R, color.G, color.B), 1));
-        glow.Freeze();
         return glow;
     }
 

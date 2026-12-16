@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
 
     private static readonly string[] WhatsNew =
     [
+        "The glow of a message reaches the edges of every island design",
         "A step by step guide to connect Discord, under Integrations. Your Application ID stays hidden.",
         "Claude's limits are asked for when you open the usage page, so they are up to date",
         "Switching Claude Code or Codex off under Integrations also takes it off the usage page",

@@ -7,7 +7,8 @@ namespace Divi;
 
 /// <summary>
 /// The background of the music page: soft spots in the cover's colours that drift around and melt
-/// into each other. Only moves while it can be seen.
+/// into each other. Only moves while it can be seen. Fills all the room it gets, so it has no edge that
+/// an island of some other shape could reach past.
 /// </summary>
 public sealed class Mood : FrameworkElement
 {
@@ -20,6 +21,9 @@ public sealed class Mood : FrameworkElement
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(40) };
     private double _time = 20, _change = 1;
     private long _last;
+
+    /// <summary>The part where the spots drift: about the size of the music page.</summary>
+    public Rect Home { get; set { if (field == value) return; field = value; Paint(); } }
 
     public Mood()
     {
@@ -76,6 +80,11 @@ public sealed class Mood : FrameworkElement
             y[k] = 0.5 + 0.55 * Math.Cos(_time * (0.43 - 0.045 * k) + turn * 2);
         }
 
+        // The picture covers everything, and the spots are placed by the part in view.
+        bool placed = Home.Width > 0 && Home.Height > 0 && ActualWidth > 0 && ActualHeight > 0;
+        double wide = placed ? ActualWidth / Home.Width : 1, high = placed ? ActualHeight / Home.Height : 1;
+        double left = placed ? -Home.X / Home.Width : 0, top = placed ? -Home.Y / Home.Height : 0;
+
         for (int py = 0, i = 0; py < H; py++)
         {
             for (int px = 0; px < W; px++, i += 4)
@@ -83,7 +92,7 @@ public sealed class Mood : FrameworkElement
                 double b = 0, g = 0, r = 0, all = 0;
                 for (int k = 0; k < CoverArt.Colors; k++)
                 {
-                    double dx = (px + 0.5) / W - x[k], dy = ((py + 0.5) / H - y[k]) * 0.62;
+                    double dx = left + (px + 0.5) / W * wide - x[k], dy = (top + (py + 0.5) / H * high - y[k]) * 0.62;
                     double weight = 1 / (0.02 + dx * dx + dy * dy);
                     weight *= weight;
                     b += _now[k * 3] * weight;
@@ -97,6 +106,12 @@ public sealed class Mood : FrameworkElement
             }
         }
         _picture.WritePixels(new(0, 0, W, H), _pixels, W * 4, 0);
+    }
+
+    protected override void OnRenderSizeChanged(SizeChangedInfo change)
+    {
+        base.OnRenderSizeChanged(change);
+        Paint();
     }
 
     protected override void OnRender(DrawingContext dc) => dc.DrawImage(_picture, new(0, 0, ActualWidth, ActualHeight));

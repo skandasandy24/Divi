@@ -166,6 +166,8 @@ internal static class DebugShots
             await Shot(island, folder, "M-zz-end");
         }
 
+        await CoverTest(folder);
+
         // Song changes: frames of the slide on the open page, then the small island.
         settings.Design = IslandDesign.Floating;
         island.Media.LoadDemo(Cover());
@@ -415,6 +417,59 @@ internal static class DebugShots
         File.WriteAllText(Path.Combine(folder, "done.txt"), "ok");
         island.Close();
         app.Shutdown();
+    }
+
+    /// <summary>
+    /// Whether the light behind the content reaches every edge of every design, also of ones that are added later.
+    /// The last line shows that a light with a size of its own, as before 0.14.1, does not pass.
+    /// </summary>
+    private static async Task CoverTest(string folder)
+    {
+        var log = new List<string>();
+        foreach (var design in Enum.GetValues<IslandDesign>())
+        {
+            foreach (double pill in new[] { Settings.MinPill, 1, Settings.MaxPill })
+            {
+                var settings = new Settings { Design = design, PillSize = pill, TextSize = pill == 1 ? 1 : Settings.MaxText, Outline = true };
+                var island = new MainWindow(settings) { IsDemo = true };
+                island.Show();
+                foreach (bool music in new[] { false, true })
+                {
+                    string name = $"{design} {pill:P0} {(music ? "music" : "message")}";
+                    if (music) { island.Media.LoadDemo(Cover()); island.SetOpen(true); island.GoTo(MainWindow.Page.Now); }
+                    else island.ShowAlert(new Icon("claude", 32) { Foreground = Brushes.White }, "Claude", "Example has answered", Color.FromRgb(0xD9, 0x77, 0x57), 60, glow: true);
+                    int most = 0;
+                    for (int frame = 0; frame < 12; frame++)
+                    {
+                        await Task.Delay(frame < 9 ? 25 : 400); // Also while it springs open.
+                        most = Math.Max(most, Bare(island, music));
+                    }
+                    log.Add($"{(most == 0 ? "ok" : "WRONG")}: {name}, bare points {most}");
+                    if (pill == 1) await Shot(island, folder, $"G-{design}-{(music ? "music" : "message")}");
+                    if (music || design != IslandDesign.Facet || pill != 1) continue;
+                    double side = (island.Stage.Width - island.AlertView.Width) / 2 - 12;
+                    island.AlertGlow.Margin = new Thickness(side, -12, side, island.Stage.Height - island.AlertView.Height - 12);
+                    await Task.Delay(100);
+                    log.Add($"(the old way: bare points {Bare(island, false)})");
+                    island.AlertGlow.Margin = new Thickness(0);
+                }
+                island.Close();
+            }
+        }
+        File.WriteAllLines(Path.Combine(folder, "cover.txt"), log);
+
+        // Points inside the island's outline where the light has not been drawn.
+        static int Bare(MainWindow island, bool music)
+        {
+            FrameworkElement light = music ? island.Backdrop : island.AlertGlow;
+            var shape = island.Pill.Clip;
+            var spot = light.TransformToAncestor(island.Pill).TransformBounds(new Rect(light.RenderSize));
+            int bare = 0;
+            for (double y = 0.5; y < island.Pill.ActualHeight; y++)
+                for (double x = 0.5; x < island.Pill.ActualWidth; x++)
+                    if (!spot.Contains(x, y) && shape.FillContains(new Point(x, y))) bare++;
+            return bare;
+        }
     }
 
     /// <summary>Where a click lands on every switch, the Discord guide from start to end, and Claude's limits asked for live.</summary>
