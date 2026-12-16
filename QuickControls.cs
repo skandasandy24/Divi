@@ -5,6 +5,9 @@ using Windows.Networking.Connectivity;
 
 namespace Divi;
 
+/// <param name="Bars">Signal strength, 0 to 5, if known.</param>
+public sealed record WifiLink(string Name, byte? Bars, bool Internet);
+
 /// <summary>Windows switches used by the controls page.</summary>
 public static class QuickControls
 {
@@ -26,9 +29,15 @@ public static class QuickControls
         catch (Exception) { return false; }
     }
 
-    public static string? WifiName()
+    /// <summary>The Wi-Fi network this PC is connected to, also while a cable does the work.</summary>
+    public static WifiLink? Wifi()
     {
-        try { return NetworkInformation.GetInternetConnectionProfile() is { IsWlanConnectionProfile: true } p ? p.ProfileName : null; }
+        try
+        {
+            var profile = NetworkInformation.GetConnectionProfiles().FirstOrDefault(p => p.IsWlanConnectionProfile && p.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.None);
+            if (profile is null) return null;
+            return new(profile.ProfileName, profile.GetSignalBars(), profile.GetNetworkConnectivityLevel() == NetworkConnectivityLevel.InternetAccess);
+        }
         catch (Exception) { return null; }
     }
 

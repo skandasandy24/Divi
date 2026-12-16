@@ -16,7 +16,7 @@ internal static class DebugShots
 {
     public static bool Run(Application app, string[] args)
     {
-        if (args is not [("--shots" or "--probe" or "--links" or "--scenes") and var task, var folder]) return false;
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices") and var task, var folder]) return false;
         Directory.CreateDirectory(folder);
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -28,7 +28,7 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
     }
 
     private static async Task Draw(Application app, string folder)
@@ -41,12 +41,11 @@ internal static class DebugShots
         island.ShowLevels(0.62, false, 0.8);
         island.CheckBattery((76, false));
         island.ShowStats(new(0.23, 7.4, 16, 182, 476, 2_400_000, 180_000));
-        MainWindow.SetTile(island.WifiTile, "wifi-high", "Wi-Fi", "Example network", true, true);
-        MainWindow.SetTile(island.BluetoothTile, "bluetooth", "Bluetooth", "On", true, true);
+        island.ShowWifi(true, new("Example network", 5, true));
+        island.ShowBluetooth(true, [new("Example buds", 80)]);
         MainWindow.SetTile(island.ProjectTile, "monitor", "Second screen", "", false, true);
         MainWindow.SetTile(island.MicTile, "microphone-slash", "Microphone", "Muted", false, true);
         MainWindow.SetTile(island.DarkButton, "circle-half", "Dark mode", "On", true, true);
-        island.ShowControlNote("Example network");
 
         foreach (var design in Enum.GetValues<IslandDesign>())
         {
@@ -219,9 +218,12 @@ internal static class DebugShots
         island.ShowProjectRow(true);
         await Shot(island, folder, "5d-project");
         island.ShowProjectRow(false);
-        island.ShowLevels(0.3, true, null);
-        await Shot(island, folder, "5d-muted-no-brightness");
-        island.ShowLevels(0.62, false, 0.8);
+        island.ShowWifi(false, null);
+        island.ShowBluetooth(true, []);
+        await Shot(island, folder, "5d-off");
+        island.ShowWifi(true, new("Example network with a really long name", 2, true));
+        island.ShowBluetooth(true, [new("Example headphones with a long name", 45), new("Example mouse", null)]);
+        await Shot(island, folder, "5d-long");
         island.SetOpen(false);
         await Shot(island, folder, "5e-music-timer");
         island.Media.ClearDemo();
@@ -303,6 +305,22 @@ internal static class DebugShots
 
         File.WriteAllText(Path.Combine(folder, "done.txt"), "ok");
         island.Close();
+        app.Shutdown();
+    }
+
+    /// <summary>What Windows says about Wi-Fi and Bluetooth here. Writes no names.</summary>
+    private static async Task Devices(Application app, string folder)
+    {
+        var wifi = QuickControls.Wifi();
+        var began = System.Diagnostics.Stopwatch.StartNew();
+        var devices = await NearbyDevices.Connected();
+        File.WriteAllLines(Path.Combine(folder, "devices.txt"),
+        [
+            wifi is null ? "no Wi-Fi network" : $"Wi-Fi: name of {wifi.Name.Length} letters, {wifi.Bars} bars, internet {wifi.Internet}",
+            $"Bluetooth: {devices.Count} connected, found in {began.ElapsedMilliseconds} ms",
+            .. devices.Select(d => $"  name of {d.Name.Length} letters, battery {(d.Battery is { } b ? b + "%" : "not told")}"),
+            await NearbyDevices.Check(),
+        ]);
         app.Shutdown();
     }
 

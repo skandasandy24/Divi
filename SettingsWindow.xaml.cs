@@ -21,7 +21,7 @@ public partial class SettingsWindow : Window
         "New music page: a big cover, with its colours moving softly behind it",
         "Claude, Codex, VS Code and Discord messages glow in the app's colour",
         "System and usage are dials now",
-        "New controls page: turn the two dials, and click the gems between them",
+        "New controls page: your Wi-Fi network and Bluetooth device by name, with signal and battery",
         "New calendar: scroll through the days, with today in the middle",
         "One page icon with an arrow on each side. After the last page comes the first again.",
         "A usage page for Claude and Codex: tokens, limits and when they reset",

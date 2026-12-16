@@ -185,7 +185,7 @@ public partial class MainWindow : Window
         _shapes[PlayerView] = Sized(open, 60 + song + time, 34);
         _shapes[TodayView] = Sized(open, 130 + 60 * extra, 34);
         _shapes[CalendarView] = Sized(open, 54 + (_settings.Calendar ? 108 : 0) + (_settings.Timer ? 82 * text : 48), 34);
-        _shapes[ControlsView] = Sized(open, 228, 34);
+        _shapes[ControlsView] = Sized(open, 118 + 72 * text, 34);
         _shapes[SystemView] = _shapes[UsageView] = Sized(open, 208 + 60 * extra, 34);
         foreach (var (view, shape) in _shapes)
         {

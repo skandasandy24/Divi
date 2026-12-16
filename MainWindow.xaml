@@ -100,37 +100,43 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="GemButton" TargetType="ToggleButton">
+        <!-- A small switch: bright while it is on -->
+        <Style x:Key="SwitchIcon" TargetType="ToggleButton" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Foreground" Value="#70FFFFFF" />
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="38" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Foreground" Value="#D0FFFFFF" />
+                </Trigger>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Foreground" Value="White" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- Wi-Fi and Bluetooth: an icon with two lines of text, and no box -->
+        <Style x:Key="LinkButton" TargetType="ToggleButton">
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Foreground" Value="White" />
-            <Setter Property="Width" Value="40" />
-            <Setter Property="Height" Value="42" />
             <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
-                        <Grid>
-                            <Path x:Name="Gem" Data="M 20,1.5 L 37,11.2 L 37,30.8 L 20,40.5 L 3,30.8 L 3,11.2 Z" Fill="#26FFFFFF"
-                                  Stroke="#26FFFFFF" StrokeThickness="3" StrokeLineJoin="Round" />
-                            <Ellipse x:Name="Light" Fill="{StaticResource Glow}" Opacity="0" Width="34" Height="34" IsHitTestVisible="False" />
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                        <Grid Background="Transparent">
+                            <Ellipse x:Name="Light" Fill="{StaticResource Glow}" Opacity="0" IsHitTestVisible="False" />
+                            <ContentPresenter x:Name="Face" Margin="6,0" VerticalAlignment="Center" Opacity="0.5" />
                         </Grid>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Light" Property="Opacity" Value="1" />
-                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Gem" Property="Fill" Value="White" />
-                                <Setter TargetName="Gem" Property="Stroke" Value="White" />
-                                <Setter Property="Foreground" Value="Black" />
+                                <Setter TargetName="Face" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Light" Property="Opacity" Value="0.7" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter Property="RenderTransform">
-                                    <Setter.Value><ScaleTransform ScaleX="0.9" ScaleY="0.9" /></Setter.Value>
+                                    <Setter.Value><ScaleTransform ScaleX="0.95" ScaleY="0.95" /></Setter.Value>
                                 </Setter>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.4" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -305,44 +311,53 @@
                     </DockPanel>
                 </Grid>
 
-                <!-- Control center: two dials with gems between them -->
+                <!-- What the PC is connected to, and quick switches below -->
                 <Grid x:Name="ControlsView">
-                    <StackPanel Margin="22,50,22,0" ToolTipService.IsEnabled="False">
-                        <Grid Height="122">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <local:Dial x:Name="VolumeDial" Width="106" Height="106" VerticalAlignment="Center" AutomationProperties.Name="Volume" />
-                            <Canvas x:Name="Gems" Grid.Column="1" Width="128" Height="117" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <ToggleButton x:Name="WifiTile" Style="{StaticResource GemButton}" Canvas.Left="22" Canvas.Top="0" Content="{local:IconOf wifi-high, Size=18}" Click="Wifi_Click" />
-                                <ToggleButton x:Name="BluetoothTile" Style="{StaticResource GemButton}" Canvas.Left="66" Canvas.Top="0" Content="{local:IconOf bluetooth, Size=18}" Click="Bluetooth_Click" />
-                                <ToggleButton x:Name="MicTile" Style="{StaticResource GemButton}" Canvas.Left="0" Canvas.Top="37.5" Content="{local:IconOf microphone, Size=18}" Click="Mic_Click" />
-                                <ToggleButton x:Name="LockButton" Style="{StaticResource GemButton}" Canvas.Left="44" Canvas.Top="37.5" Content="{local:IconOf lock-key, Size=18}" Click="Lock_Click" />
-                                <ToggleButton x:Name="ProjectTile" Style="{StaticResource GemButton}" Canvas.Left="88" Canvas.Top="37.5" Content="{local:IconOf monitor, Size=18}" Click="Project_Click" />
-                                <ToggleButton x:Name="DarkButton" Style="{StaticResource GemButton}" Canvas.Left="22" Canvas.Top="75" Content="{local:IconOf circle-half, Size=18}" Click="Dark_Click" />
-                                <ToggleButton x:Name="AwakeButton" Style="{StaticResource GemButton}" Canvas.Left="66" Canvas.Top="75" Content="{local:IconOf coffee, Size=18}" Click="Awake_Click" />
-                            </Canvas>
-                            <local:Dial x:Name="BrightnessDial" Grid.Column="2" Width="106" Height="106" VerticalAlignment="Center" AutomationProperties.Name="Brightness" />
-                        </Grid>
-                        <Grid Height="36" Margin="0,8,0,0">
-                            <DockPanel x:Name="QuickRow">
-                                <StackPanel x:Name="QuickButtons" DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Button Style="{StaticResource IconButton}" Width="36" Height="32" Content="{local:IconOf camera, Size=18}" ToolTip="Take a screenshot" Tag="ms-screenclip:" Click="Open_Click" />
-                                    <Button Style="{StaticResource IconButton}" Width="36" Height="32" Content="{local:IconOf moon-stars, Size=18}" ToolTip="Night light settings" Tag="ms-settings:nightlight" Click="Open_Click" />
-                                    <Button Style="{StaticResource IconButton}" Width="36" Height="32" Content="{local:IconOf headphones, Size=18}" ToolTip="Sound output settings" Tag="ms-settings:sound" Click="Open_Click" />
-                                </StackPanel>
-                                <TextBlock x:Name="ControlNote" FontSize="{DynamicResource BodyFont}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,8,0" TextTrimming="CharacterEllipsis" />
-                            </DockPanel>
-                            <UniformGrid x:Name="ProjectRow" Rows="1" Margin="-3,0" Visibility="Collapsed">
-                            <Button Style="{StaticResource TextButton}" Margin="3,0" Content="PC only" Tag="PcOnly" Click="ProjectChoice_Click" />
-                            <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Duplicate" Tag="Duplicate" Click="ProjectChoice_Click" />
-                            <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Extend" Tag="Extend" Click="ProjectChoice_Click" />
-                            <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Second" ToolTip="Second screen only" Tag="SecondOnly" Click="ProjectChoice_Click" />
+                    <DockPanel Margin="16,46,16,12">
+                        <Grid DockPanel.Dock="Bottom" Height="38">
+                            <UniformGrid x:Name="SwitchRow" Rows="1">
+                                <ToggleButton x:Name="MicTile" Style="{StaticResource SwitchIcon}" Content="{local:IconOf microphone, Size=20}" Click="Mic_Click" />
+                                <ToggleButton x:Name="ProjectTile" Style="{StaticResource SwitchIcon}" Content="{local:IconOf monitor, Size=20}" Click="Project_Click" />
+                                <ToggleButton x:Name="DarkButton" Style="{StaticResource SwitchIcon}" Content="{local:IconOf circle-half, Size=20}" Click="Dark_Click" />
+                                <ToggleButton x:Name="AwakeButton" Style="{StaticResource SwitchIcon}" Content="{local:IconOf coffee, Size=20}" Click="Awake_Click" />
+                                <ToggleButton Style="{StaticResource SwitchIcon}" Content="{local:IconOf moon-stars, Size=20}" ToolTip="Night light settings" Tag="ms-settings:nightlight" Click="Open_Click" />
+                                <ToggleButton Style="{StaticResource SwitchIcon}" Content="{local:IconOf headphones, Size=20}" ToolTip="Sound output settings" Tag="ms-settings:sound" Click="Open_Click" />
+                                <ToggleButton Style="{StaticResource SwitchIcon}" Content="{local:IconOf camera, Size=20}" ToolTip="Take a screenshot" Tag="ms-screenclip:" Click="Open_Click" />
+                                <ToggleButton x:Name="LockButton" Style="{StaticResource SwitchIcon}" Content="{local:IconOf lock-key, Size=20}" ToolTip="Lock the PC" Click="Lock_Click" />
                             </UniformGrid>
+                            <DockPanel x:Name="ProjectRow" Visibility="Collapsed">
+                                <Button Style="{StaticResource IconButton}" Width="32" Content="{local:IconOf caret-left, Size=13}" ToolTip="Back" Click="ProjectBack_Click" />
+                                <UniformGrid x:Name="ProjectChoices" Rows="1">
+                                    <Button Style="{StaticResource TextButton}" Margin="3,0" Content="PC only" Tag="PcOnly" Click="ProjectChoice_Click" />
+                                    <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Duplicate" Tag="Duplicate" Click="ProjectChoice_Click" />
+                                    <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Extend" Tag="Extend" Click="ProjectChoice_Click" />
+                                    <Button Style="{StaticResource TextButton}" Margin="3,0" Content="Second" ToolTip="Second screen only" Tag="SecondOnly" Click="ProjectChoice_Click" />
+                                </UniformGrid>
+                            </DockPanel>
                         </Grid>
-                    </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition />
+                            </Grid.ColumnDefinitions>
+                            <ToggleButton x:Name="WifiTile" Grid.Column="0" Style="{StaticResource LinkButton}" Click="Wifi_Click">
+                                <StackPanel>
+                                    <local:Icon x:Name="WifiIcon" Kind="wifi-high" Size="26" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="WifiName" FontSize="{DynamicResource TitleFont}" FontWeight="Bold" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="WifiNote" FontSize="{DynamicResource TimeFont}" Opacity="0.65" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </ToggleButton>
+                            <Border Grid.Column="1" Width="1" Height="62" Margin="4,0" Background="#30FFFFFF" />
+                            <ToggleButton x:Name="BluetoothTile" Grid.Column="2" Style="{StaticResource LinkButton}" Click="Bluetooth_Click">
+                                <StackPanel>
+                                    <local:Icon x:Name="BluetoothIcon" Kind="bluetooth" Size="26" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                                    <TextBlock x:Name="BluetoothName" FontSize="{DynamicResource TitleFont}" FontWeight="Bold" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="BluetoothNote" FontSize="{DynamicResource TimeFont}" Opacity="0.65" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </ToggleButton>
+                        </Grid>
+                    </DockPanel>
                 </Grid>
 
                 <!-- Processor, memory, storage, network -->

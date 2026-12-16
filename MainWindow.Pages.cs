@@ -33,8 +33,8 @@ public partial class MainWindow
 
     private Page _page;
     private long _lastWheel, _lastSlowCheck;
-    private string _restNote = "";
-    private FrameworkElement? _pointedAt;
+    private readonly DispatcherTimer _linkTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    private bool _lookingForDevices;
     private Radio? _wifi, _bluetooth;
     private (int Percent, bool PluggedIn)? _battery;
     private bool _batteryKnown;
@@ -54,18 +54,10 @@ public partial class MainWindow
         _barTimer.Tick += (_, _) => MoveBars();
         _statTimer.Tick += (_, _) => UpdateStats();
         WatchWheel();
-        VolumeDial.Moved += Audio.SetVolume;
-        VolumeDial.IconClicked += Audio.ToggleMute;
-        BrightnessDial.Moved += Brightness.Set;
         Ribbon.Changed += ShowDay;
         ShowDay();
         SetTile(LockButton, "lock-key", "Lock the PC", "", false, true);
-        // Gems have no room for words, so the line below says what the mouse is on.
-        foreach (FrameworkElement button in Gems.Children.Cast<FrameworkElement>().Concat(QuickButtons.Children.Cast<FrameworkElement>()))
-        {
-            button.MouseEnter += (_, _) => { _pointedAt = button; ShowControlNote(); };
-            button.MouseLeave += (_, _) => { if (_pointedAt == button) _pointedAt = null; ShowControlNote(); };
-        }
+        _linkTimer.Tick += (_, _) => UpdateControls();
         _volumeLevel.Moved += Audio.SetVolume;
         _volumeLevel.IconClicked += Audio.ToggleMute;
         _brightnessLevel.Moved += Brightness.Set;
@@ -139,6 +131,7 @@ public partial class MainWindow
         if (_statTimer.IsEnabled) UpdateStats();
         _usageTimer.IsEnabled = _open && _page == Page.Usage;
         if (_usageTimer.IsEnabled) UpdateUsage();
+        _linkTimer.IsEnabled = _open && _page == Page.Controls;
         if (_page == Page.Controls)
         {
             ShowProjectRow(false);
@@ -430,13 +423,12 @@ public partial class MainWindow
         Audio.VolumeChanged += () =>
         {
             UpdateLevels();
-            // The controls page already shows the level.
-            if (_settings.VolumeSlider && !(_open && _page == Page.Controls)) ShowLevel(_volumeLevel);
+            if (_settings.VolumeSlider) ShowLevel(_volumeLevel);
         };
         Brightness.Changed += () =>
         {
             UpdateLevels();
-            if (_settings.BrightnessSlider && !(_open && _page == Page.Controls)) ShowLevel(_brightnessLevel);
+            if (_settings.BrightnessSlider) ShowLevel(_brightnessLevel);
         };
         Audio.DeviceChanged += (name, connected) =>
         {
@@ -454,14 +446,9 @@ public partial class MainWindow
     {
         string icon = muted ? "speaker-slash" : volume < 0.005 ? "speaker-none" : volume < 0.5 ? "speaker-low" : "speaker-high";
         _volumeLevel.SetLevel(volume, icon);
-        VolumeDial.Icon = icon;
-        VolumeDial.Off = muted ? "Muted" : null;
-        VolumeDial.Value = volume;
 
-        BrightnessDial.Visibility = brightness is null ? Visibility.Collapsed : Visibility.Visible;
         if (brightness is not { } level) return;
         _brightnessLevel.SetLevel(level, "sun");
-        BrightnessDial.Value = level;
     }
 
     internal void CheckBattery((int Percent, bool PluggedIn)? now)
@@ -509,30 +496,77 @@ public partial class MainWindow
         if (IsDemo) return;
         bool wifi = _wifi?.State == RadioState.On, bluetooth = _bluetooth?.State == RadioState.On;
         bool? micMuted = Audio.MicMuted;
-        SetTile(WifiTile, wifi ? "wifi-high" : "wifi-slash", "Wi-Fi", _wifi is null ? "Not available" : wifi ? QuickControls.WifiName() ?? "On" : "Off", wifi, _wifi is not null);
-        SetTile(BluetoothTile, bluetooth ? "bluetooth" : "bluetooth-slash", "Bluetooth", _bluetooth is null ? "Not available" : bluetooth ? "On" : "Off", bluetooth, _bluetooth is not null);
+        ShowWifi(_wifi is null ? null : wifi, wifi ? QuickControls.Wifi() : null);
+        if (!bluetooth) ShowBluetooth(_bluetooth is null ? null : false, []);
+        else if (BluetoothName.Text == "" || BluetoothTile.IsChecked != true) ShowBluetooth(true, []);
+        if (bluetooth) _ = FindDevices();
         SetTile(ProjectTile, "monitor", "Second screen", "", ProjectRow.Visibility == Visibility.Visible, true);
         SetTile(MicTile, micMuted == true ? "microphone-slash" : "microphone", "Microphone", micMuted switch { null => "Not available", true => "Muted", false => "On" }, micMuted == false, micMuted is not null);
         SetTile(DarkButton, "circle-half", "Dark mode", QuickControls.DarkMode ? "On" : "Off", QuickControls.DarkMode, true);
         SetTile(AwakeButton, "coffee", "Keep the screen awake", QuickControls.KeepAwake ? "On" : "Off", QuickControls.KeepAwake, true);
-        _restNote = wifi && QuickControls.WifiName() is { } network ? network : "";
-        ShowControlNote();
+    }
+
+    /// <summary>Asking Windows takes a moment, so the last answer stays until there is a new one.</summary>
+    private async Task FindDevices()
+    {
+        if (_lookingForDevices) return;
+        _lookingForDevices = true;
+        try
+        {
+            var devices = await NearbyDevices.Connected();
+            if (_bluetooth?.State == RadioState.On) ShowBluetooth(true, devices);
+        }
+        finally { _lookingForDevices = false; }
+    }
+
+    /// <param name="on">Null if this PC has no Wi-Fi.</param>
+    internal void ShowWifi(bool? on, WifiLink? link)
+    {
+        WifiIcon.Kind = on == true ? "wifi-high" : "wifi-slash";
+        WifiName.Text = link?.Name ?? "Wi-Fi";
+        WifiNote.Text = on switch
+        {
+            null => "Not available",
+            false => "Off",
+            _ when link is null => "Not connected",
+            _ when !link.Internet => "No internet",
+            _ => link.Bars switch { null => "Connected", >= 4 => "Strong signal", 3 => "Good signal", _ => "Weak signal" },
+        };
+        SetLink(WifiTile, "Wi-Fi", WifiNote.Text, on);
+    }
+
+    /// <param name="on">Null if this PC has no Bluetooth.</param>
+    internal void ShowBluetooth(bool? on, IReadOnlyList<NearbyDevice> devices)
+    {
+        BluetoothIcon.Kind = on == true ? "bluetooth" : "bluetooth-slash";
+        BluetoothName.Text = devices.Count == 0 ? "Bluetooth" : devices[0].Name;
+        string state = devices.Count == 0 ? "" : devices[0].Battery is { } battery ? $"{battery}% battery" : "Connected";
+        BluetoothNote.Text = on switch
+        {
+            null => "Not available",
+            false => "Off",
+            _ when devices.Count == 0 => "Not connected",
+            _ => devices.Count == 1 ? state : $"{state}, +{devices.Count - 1} more",
+        };
+        SetLink(BluetoothTile, "Bluetooth", BluetoothNote.Text, on);
+        if (devices.Count > 1) BluetoothTile.ToolTip = string.Join("\n", devices.Select(d => d.Battery is { } b ? $"{d.Name}, {b}%" : d.Name));
+    }
+
+    private static void SetLink(ToggleButton tile, string name, string state, bool? on)
+    {
+        tile.IsChecked = on == true;
+        tile.IsEnabled = on is not null;
+        tile.ToolTip = $"Turn {name} {(on == true ? "off" : "on")}";
+        System.Windows.Automation.AutomationProperties.SetName(tile, $"{name}: {state}");
     }
 
     internal static void SetTile(ToggleButton tile, string icon, string name, string state, bool on, bool available)
     {
-        tile.Content = new Icon(icon, 18);
+        tile.Content = new Icon(icon, 20);
         tile.ToolTip = state == "" ? name : $"{name}: {state}";
         System.Windows.Automation.AutomationProperties.SetName(tile, name);
         tile.IsChecked = on;
         tile.IsEnabled = available;
-    }
-
-    internal void ShowControlNote(string? rest = null)
-    {
-        if (rest is not null) _restNote = rest;
-        ControlNote.Text = _pointedAt?.ToolTip as string ?? _restNote;
-        ControlNote.Opacity = _pointedAt is null ? 0.7 : 1;
     }
 
     private async void Wifi_Click(object sender, RoutedEventArgs e) => await ToggleRadio(_wifi, "ms-settings:network-wifi");
@@ -549,7 +583,13 @@ public partial class MainWindow
     private void Dark_Click(object sender, RoutedEventArgs e) { QuickControls.DarkMode = DarkButton.IsChecked == true; UpdateControls(); }
     private void Awake_Click(object sender, RoutedEventArgs e) { QuickControls.KeepAwake = AwakeButton.IsChecked == true; UpdateControls(); }
     private void Lock_Click(object sender, RoutedEventArgs e) { LockButton.IsChecked = false; Native.LockWorkStation(); }
-    private void Open_Click(object sender, RoutedEventArgs e) => QuickControls.Open((string)((Button)sender).Tag);
+
+    private void Open_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (ToggleButton)sender;
+        button.IsChecked = false; // These open something, they are never on.
+        QuickControls.Open((string)button.Tag);
+    }
 
     private void Project_Click(object sender, RoutedEventArgs e) => ShowProjectRow(ProjectTile.IsChecked == true);
 
@@ -557,11 +597,13 @@ public partial class MainWindow
     {
         ProjectTile.IsChecked = show;
         ProjectRow.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        QuickRow.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        SwitchRow.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
         if (!show || IsDemo) return;
-        foreach (Button choice in ProjectRow.Children)
+        foreach (Button choice in ProjectChoices.Children)
             choice.IsEnabled = QuickControls.CanProject(Enum.Parse<QuickControls.Project>((string)choice.Tag));
     }
+
+    private void ProjectBack_Click(object sender, RoutedEventArgs e) => ShowProjectRow(false);
 
     private void ProjectChoice_Click(object sender, RoutedEventArgs e)
     {

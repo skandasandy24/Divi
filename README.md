@@ -6,7 +6,7 @@ A Dynamic Island for Windows. A small pill at the top of the screen shows the ti
 
 - Music: a big cover with its colours moving behind it, playback buttons and bars that follow the sound
 - Calendar, and a timer you type like on a phone
-- Controls for Wi-Fi, Bluetooth, second screen, microphone, volume and brightness
+- Controls: the Wi-Fi network and Bluetooth device in use, second screen, microphone, dark mode and more. Volume and brightness sit beside the island
 - Processor, memory, storage and network at a glance
 - Alerts for the charger, low battery, headphones and USB devices
 - Integrations: Discord, WhatsApp, Claude Code, Codex, VS Code and Antigravity

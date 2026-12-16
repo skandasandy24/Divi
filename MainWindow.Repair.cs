@@ -80,9 +80,18 @@ public partial class MainWindow
         {
             string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Divi", "repairs.log");
             if (File.Exists(file) && new FileInfo(file).Length > 50_000) File.Delete(file);
-            File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {wrong}: {StateNow}{Environment.NewLine}");
+            File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {wrong}, {Where()}: {StateNow}{Environment.NewLine}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Tells a window in front of the island from an island that Windows does not draw.</summary>
+    private string Where()
+    {
+        var handle = new WindowInteropHelper(this).Handle;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var there = Native.WindowAt((int)((Left + Width / 2) * dpi.DpiScaleX), (int)((Top + 20 * _settings.PillSize) * dpi.DpiScaleY));
+        return $"{(there == handle ? "seen" : Native.IsCoveredBy(handle, there) ? "covered" : "not drawn")}, on top {Native.IsOnTop(handle)}, at {Left:F0},{Top:F0}";
     }
 
 #if DEBUG

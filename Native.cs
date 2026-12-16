@@ -41,6 +41,15 @@ internal static class Native
     public static IntPtr WindowAt(int x, int y) => WindowFromPoint((long)y << 32 | (uint)x);
     /// <summary>Always on top, like the island itself.</summary>
     public static bool IsOnTop(IntPtr handle) => (GetWindowLong(GetAncestor(handle, 2), ExStyle) & 8) != 0;
+    /// <summary>Whether the second window lies over the first. If it does not and still shows, the first is not being drawn.</summary>
+    public static bool IsCoveredBy(IntPtr handle, IntPtr other)
+    {
+        other = GetAncestor(other, 2);
+        for (var above = GetWindow(handle, 3); above != IntPtr.Zero; above = GetWindow(above, 3))
+            if (above == other) return true;
+        return false;
+    }
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr handle, uint which);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(long point);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr handle, uint which);
 
