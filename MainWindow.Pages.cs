@@ -29,9 +29,10 @@ public partial class MainWindow
     private readonly SystemInfo _system = new();
     private readonly DispatcherTimer _usageTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private readonly Usage _usage = new();
-    private bool _counting;
+    private bool _counting, _asking, _claudeUsage = true, _codexUsage = true;
 
     private Page _page;
+    private bool _monthOpen;
     private long _lastWheel, _lastSlowCheck;
     private readonly DispatcherTimer _linkTimer = new() { Interval = TimeSpan.FromSeconds(4) };
     private bool _lookingForDevices;
@@ -55,6 +56,10 @@ public partial class MainWindow
         _statTimer.Tick += (_, _) => UpdateStats();
         WatchWheel();
         Ribbon.Changed += ShowDay;
+        Ribbon.MiddleClicked += () => ShowMonth(true);
+        MonthDays.Picked += day => { Ribbon.GoTo(day); ShowMonth(false); };
+        MonthDays.Changed += MonthChanged;
+        MonthChanged();
         ShowDay();
         SetTile(LockButton, "lock-key", "Lock the PC", "", false, true);
         BuildLyrics();
@@ -73,7 +78,7 @@ public partial class MainWindow
         if (_settings.Calendar || _settings.Timer) pages.Add((Page.Calendar, _settings.Calendar ? "calendar-dots" : "timer", "Calendar and timer"));
         if (_settings.Controls) pages.Add((Page.Controls, "sliders-horizontal", "Controls"));
         if (_settings.SystemStats) pages.Add((Page.System, "pulse", "System"));
-        if (_settings.UsagePage) pages.Add((Page.Usage, "gauge", "Claude and Codex usage"));
+        if (_settings.UsagePage && (_claudeUsage || _codexUsage)) pages.Add((Page.Usage, "gauge", !_codexUsage ? "Claude usage" : !_claudeUsage ? "Codex usage" : "Claude and Codex usage"));
         return pages;
     }
 
@@ -103,6 +108,7 @@ public partial class MainWindow
     internal void GoTo(Page page)
     {
         _page = page;
+        _monthOpen = false;
         TimerWheel.StopTyping();
         ShowPageIcon();
         PageOpened();
@@ -111,7 +117,7 @@ public partial class MainWindow
 
     private FrameworkElement PageView() => _page switch
     {
-        Page.Calendar => CalendarView,
+        Page.Calendar => _monthOpen && _settings.Calendar ? MonthView : CalendarView,
         Page.Controls => ControlsView,
         Page.System => SystemView,
         Page.Usage => UsageView,
@@ -143,6 +149,7 @@ public partial class MainWindow
 
     private void PageClosed()
     {
+        _monthOpen = false;
         _statTimer.Stop();
         _usageTimer.Stop();
         TimerWheel.StopTyping();
@@ -363,6 +370,44 @@ public partial class MainWindow
             > 0 => $"In {away} days",
             _ => $"{-away} days ago",
         };
+    }
+
+    /// <summary>The month takes the place of the ribbon and the timer, until a day is picked or the island closes.</summary>
+    internal void ShowMonth(bool show)
+    {
+        TimerWheel.StopTyping();
+        _monthOpen = show;
+        if (show) MonthDays.Open(Ribbon.Day, Ribbon.Today);
+        Refresh();
+    }
+
+    private double MonthHeight(int rows) => 84 + MonthGrid.HeightOf(rows, _settings.TextSize);
+
+    private void MonthChanged()
+    {
+        MonthName.Text = MonthDays.Month.ToString("MMMM", CultureInfo.InvariantCulture);
+        MonthYear.Text = MonthDays.Month.ToString("yyyy", CultureInfo.InvariantCulture);
+        if (!_shapes.TryGetValue(MonthView, out var shape)) return; // Still starting.
+        // Some months need four rows, others six.
+        _shapes[MonthView] = shape = Sized(shape.Width, MonthHeight(MonthDays.Rows), 34);
+        MonthView.Height = shape.Height;
+        if (_view == MonthView) AimAt(MonthView);
+    }
+
+    private void Month_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        e.Handled = true; // Not a page change.
+        if (Environment.TickCount64 - _lastWheel < 120) return;
+        _lastWheel = Environment.TickCount64;
+        MonthDays.Turn(-Math.Sign(e.Delta));
+    }
+
+    private void MonthBack_Click(object sender, RoutedEventArgs e) => MonthDays.Turn(-1);
+    private void MonthOn_Click(object sender, RoutedEventArgs e) => MonthDays.Turn(1);
+    private void MonthName_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        MonthDays.GoTo(DateTime.Today);
     }
 
     private void MonthTitle_Click(object sender, MouseButtonEventArgs e) => Ribbon.GoTo(DateTime.Today);
@@ -618,42 +663,70 @@ public partial class MainWindow
     {
         if (IsDemo || _counting) return;
         _counting = true;
-        if (ClaudeTokens.Text == "")
-        {
-            (ClaudeTokens.Text, ClaudeNote.Text) = ("…", "counting");
-            ShowCodex([]);
-        }
-        try { ShowUsage(await Task.Run(_usage.Read)); }
+        if (ClaudeShortNote.Text == "") ShowUsage(new(0, 0, [], null, []));
+        UsageNumbers found;
+        try { ShowUsage(found = await Task.Run(_usage.Read)); }
         finally { _counting = false; }
+        if (_asking || !_claudeUsage || !ClaudeLimits.ShouldAsk(found.ClaudeAt)) return;
+
+        _asking = true;
+        ClaudeNote.Text = "updating…";
+        try { await ClaudeLimits.Ask(); }
+        finally { _asking = false; }
+        if (_open && _page == Page.Usage) UpdateUsage();
+    }
+
+    /// <summary>Only the apps that are switched on under Integrations have a place on the usage page.</summary>
+    private void FindUsageApps() => ShowUsageApps(Connections.State("claude") == Link.On,
+        // With another program in that place, Codex can't be switched on or off, so it stays.
+        Connections.State("codex") is Link.On or Link.Taken);
+
+    internal void ShowUsageApps(bool claude, bool codex)
+    {
+        (_claudeUsage, _codexUsage) = (claude, codex);
+        ClaudeUsage.Visibility = claude ? Visibility.Visible : Visibility.Collapsed;
+        CodexUsage.Visibility = codex ? Visibility.Visible : Visibility.Collapsed;
+        UsageLine.Visibility = claude && codex ? Visibility.Visible : Visibility.Collapsed;
+        // One alone stands in the middle.
+        Grid.SetColumnSpan(ClaudeUsage, codex ? 1 : 3);
+        Grid.SetColumn(CodexUsage, claude ? 2 : 0);
+        Grid.SetColumnSpan(CodexUsage, claude ? 1 : 3);
+
+        var before = _page;
+        ShowPageIcon();
+        if (_page == before) return;
+        PageOpened();
+        Refresh();
     }
 
     internal void ShowUsage(UsageNumbers usage)
     {
-        // The weekly limit lasts longer, so it is the one to wait for.
-        var reached = usage.LongLimit ?? usage.ShortLimit;
-        ClaudeTokens.Text = reached is null ? Short(usage.FiveHours) : "Limit";
-        ClaudeTokens.Foreground = Frozen(reached is null ? AppLook("claude").Color : Orange);
-        ClaudeNote.Text = reached is { } at ? When(at) : "tokens, 5 hours";
+        var old = DateTime.Now - usage.ClaudeAt;
+        // Claude Code gets new percentages only now and then, so it says how old they are.
+        ClaudeNote.Text = usage.Claude.Count == 0 ? usage.FiveHours > 0 ? $"{Short(usage.FiveHours)} tokens" : ""
+            : _asking ? "updating…" : old is null || old < TimeSpan.FromMinutes(10) ? "" : old < TimeSpan.FromHours(1) ? $"{old.Value.TotalMinutes:F0} min ago" : old < TimeSpan.FromDays(1) ? $"{Math.Floor(old.Value.TotalHours)} h ago" : $"{Math.Floor(old.Value.TotalDays)} d ago";
         ClaudeUsage.ToolTip = $"Claude tokens on this PC: {Short(usage.FiveHours)} in the last 5 hours, {Short(usage.SevenDays)} in the last 7 days";
-        ShowCodex(usage.Codex);
+        Set(ClaudeShort, ClaudeShortName, ClaudeShortNote, usage.Claude.FirstOrDefault(c => c.Minutes < 1440), "5 hours");
+        Set(ClaudeLong, ClaudeLongName, ClaudeLongNote, usage.Claude.FirstOrDefault(c => c.Minutes >= 1440), "7 days");
+        Set(CodexShort, CodexShortName, CodexShortNote, usage.Codex.ElementAtOrDefault(0), "5 hours");
+        Set(CodexLong, CodexLongName, CodexLongNote, usage.Codex.ElementAtOrDefault(1), "7 days");
 
         static string Short(long n) => n < 1000 ? n.ToString() : n < 999_500 ? $"{n / 1e3:F0}K" : $"{n / 1e6:F1}M";
-    }
 
-    private void ShowCodex(IReadOnlyList<CodexLimit> limits)
-    {
-        Set(CodexShort, CodexShortName, CodexShortNote, limits.ElementAtOrDefault(0), "Codex, 5 hours");
-        Set(CodexLong, CodexLongName, CodexLongNote, limits.ElementAtOrDefault(1), "Codex, 7 days");
-
-        void Set(Gauge dial, TextBlock name, TextBlock note, CodexLimit? limit, string usual)
+        void Set(Gauge dial, TextBlock name, TextBlock note, AppLimit? limit, string usual)
         {
-            name.Text = limit is null ? usual : $"Codex, {limit.Period}";
-            note.Text = limit is null ? "no data yet" : limit.Resets > DateTime.Now ? When(limit.Resets.Value) : "used";
-            dial.Show((limit?.Used ?? 0) / 100, limit is null ? "–" : $"{limit.Used:F0}%", limit?.Used >= 100 ? Frozen(Orange) : null);
+            // After the reset, the old number is no longer true and the new one is not known yet.
+            bool over = limit?.Resets < DateTime.Now;
+            name.Text = limit?.Period ?? usual;
+            note.Text = limit is null ? "no data yet" : over ? "was reset" : limit.Resets is { } at ? When(at) : "used";
+            dial.Show(over || limit is null ? 0 : limit.Used / 100, over || limit is null ? "\u2013" : $"{Math.Floor(limit.Used):F0}%", !over && limit?.Used >= 90 ? _usageHigh : null);
         }
     }
 
-    private string When(DateTime at) => at.Date == DateTime.Today ? $"resets {Clock(at)}" : at.ToString(_settings.Clock24 ? "'until' ddd HH:mm" : "'until' ddd h tt", CultureInfo.InvariantCulture);
+    private static readonly Brush _usageHigh = Frozen(Orange);
+
+    private string When(DateTime at) => "until " + (at.Date == DateTime.Today ? Clock(at)
+        : at.Date < DateTime.Today.AddDays(6) ? at.ToString("ddd ", CultureInfo.InvariantCulture) + Clock(at) : at.ToString("d MMM", CultureInfo.InvariantCulture));
 
     private void UpdateStats() => ShowStats(_system.Read());
 

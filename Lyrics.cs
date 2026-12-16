@@ -10,7 +10,8 @@ namespace Divi;
 public sealed record LyricLine(TimeSpan At, string Text);
 
 /// <param name="Timed">Whether the lines know when they are sung.</param>
-public sealed record SongLyrics(bool Timed, IReadOnlyList<LyricLine> Lines);
+/// <param name="Original">The same song in its own script, if that is not English letters.</param>
+public sealed record SongLyrics(bool Timed, IReadOnlyList<LyricLine> Lines, IReadOnlyList<LyricLine>? Original = null);
 
 /// <summary>
 /// Looks songs up on lrclib.net, a free collection of lyrics that needs no account. It is told the
@@ -42,9 +43,11 @@ public sealed partial class LyricsFinder
         }.Distinct())
         {
             all.AddRange((await Search(query)).Where(f => Fits(f, name, artist, length.TotalSeconds)));
-            if (all.Exists(f => f.Timed is not null)) break;
+            // Arabic and others can't be converted well, so it is worth looking on for a version that somebody wrote.
+            if (all.Exists(f => f.Timed is not null && Romanize.EnglishPart(Romanize.Line(f.Timed)) > 0.9)) break;
         }
-        var best = Choose(all, length.TotalSeconds);
+        // The Japanese dictionary takes a moment to load.
+        var best = await Task.Run(() => Choose(all, length.TotalSeconds));
         if (_known.Count > 60) _known.Clear();
         return _known[key] = best;
     }
@@ -83,23 +86,32 @@ public sealed partial class LyricsFinder
         var timed = all.Where(f => f.Timed is not null).OrderBy(f => Math.Abs(f.Seconds - seconds)).Select(f => Timed(f.Timed!)).Where(l => l.Count > 2).ToList();
         // Some stop after the first verse. Those are only used if there is nothing better.
         if (timed.Where(l => l[^1].At.TotalSeconds > seconds * 0.6).ToList() is { Count: > 0 } whole) timed = whole;
-        if (Pick(timed) is { } best) return new(true, WithIntro(best));
+        if (Pick(timed) is { } best) return new(true, WithIntro(best.Shown), best.Original is { } own ? WithIntro(own) : null);
         var plain = all.Where(f => f.Plain is not null).Select(f => f.Plain!.Split('\n').Select(t => new LyricLine(default, t.Trim())).Where(l => l.Text != "").ToList()).Where(l => l.Count > 2).ToList();
-        return Pick(plain) is { } words ? new(false, words) : null;
+        return Pick(plain) is { } words ? new(false, words.Shown, words.Original) : null;
     }
 
     /// <summary>Best is a version that somebody wrote in English letters. But it must be the song, not its translation.</summary>
-    private static List<LyricLine>? Pick(List<List<LyricLine>> versions)
+    private static (List<LyricLine> Shown, List<LyricLine>? Original)? Pick(List<List<LyricLine>> versions)
     {
         if (versions.Count == 0) return null;
-        var english = versions.Find(v => Romanize.EnglishPart(All(v)) > 0.9);
-        var own = versions.Find(v => Romanize.EnglishPart(All(v)) <= 0.9);
-        var converted = own?.Select(l => l with { Text = Romanize.Line(l.Text) }).ToList();
-        if (english is null) return converted;
-        bool readable = converted is not null && Romanize.EnglishPart(All(converted)) > 0.9;
-        return readable && Alike(All(english), All(converted!)) < 0.45 ? converted : english;
+        var english = versions.Find(v => Romanize.EnglishPart(All(v)) > 0.985);
+        var own = versions.Find(v => Romanize.EnglishPart(All(v)) <= 0.985);
+        if (own is null) return (english!, null);
+        var texts = Romanize.Song([.. own.Select(l => l.Text)]);
+        var converted = own.Select((l, i) => l with { Text = texts[i] }).ToList();
+        bool readable = Romanize.EnglishPart(All(converted)) > 0.9;
+        if (english is null) return readable ? (converted, own) : (own, null);
 
-        static string All(List<LyricLine> lines) => string.Join(' ', lines.Select(l => l.Text));
+        // Lines that are English in the original too would make a translation look like the song.
+        var same = own.Where(l => Romanize.EnglishPart(l.Text) == 1).Select(l => l.Text.ToLowerInvariant()).ToHashSet();
+        string written = All(english.Where(l => !same.Contains(l.Text.ToLowerInvariant())));
+        string said = All(converted.Where(l => !same.Contains(l.Text.ToLowerInvariant())));
+        // Even without vowels, Windows' version of Arabic tells whether these are the same words.
+        bool isSong = Alike(written, readable ? said : Scripts.ByWindows(said)) >= 0.45;
+        return isSong ? (english, own) : readable ? (converted, own) : (own, null);
+
+        static string All(IEnumerable<LyricLine> lines) => string.Join(' ', lines.Select(l => l.Text));
     }
 
     /// <summary>How many pairs of consonants two texts share, 0 to 1. Two spellings of the same words share many.</summary>
@@ -151,7 +163,7 @@ public sealed partial class LyricsFinder
     }
 
     /// <summary>Letters only. Accents don't count, but the vowel signs of Indian scripts do.</summary>
-    private static string Key(string text) => new([.. text.ToLowerInvariant().Normalize(NormalizationForm.FormD).Where(c => char.IsLetterOrDigit(c) || c is >= 'ऀ' and < '඀')]);
+    private static string Key(string text) => new([.. text.ToLowerInvariant().Normalize(NormalizationForm.FormD).Where(c => char.IsLetterOrDigit(c) || c is >= '\u0900' and < '\u0D80')]);
 
     [GeneratedRegex(@"\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]")] private static partial Regex Stamp();
     [GeneratedRegex(@"<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>")] private static partial Regex InnerStamp();

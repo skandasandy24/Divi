@@ -36,9 +36,11 @@ public sealed class LyricsView : FrameworkElement
         OpacityMask = edges;
     }
 
-    public void Show(SongLyrics lyrics)
+    internal double EnglishPart => Romanize.EnglishPart(string.Concat(_lines.Select(l => l.Text)));
+
+    public void Show(IReadOnlyList<LyricLine> lines, bool timed)
     {
-        (_lines, _timed, _madeFor) = (lyrics.Lines, lyrics.Timed, 0);
+        (_lines, _timed, _madeFor) = (lines, timed, 0);
         // Without times the first lines fill the view.
         _at.SnapTo(_timed ? 0 : Math.Min(2, _lines.Count - 1));
         InvalidateVisual();

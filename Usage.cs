@@ -7,7 +7,7 @@ namespace Divi;
 /// <param name="Used">0 to 100.</param>
 /// <param name="Minutes">How long the limit's period is.</param>
 /// <param name="Resets">When it starts over, if known.</param>
-public sealed record CodexLimit(double Used, double Minutes, DateTime? Resets)
+public sealed record AppLimit(double Used, double Minutes, DateTime? Resets)
 {
     public string Name => Minutes >= 1440 ? $"{Math.Round(Minutes / 1440)}-day" : Minutes >= 60 ? $"{Math.Round(Minutes / 60)}-hour" : "usage";
     public string Period => Minutes >= 1440 ? Count(Minutes / 1440, "day") : Minutes >= 60 ? Count(Minutes / 60, "hour") : "limit";
@@ -16,9 +16,9 @@ public sealed record CodexLimit(double Used, double Minutes, DateTime? Resets)
 }
 
 /// <param name="FiveHours">Claude tokens on this PC in the last 5 hours.</param>
-/// <param name="ShortLimit">When Claude's 5-hour limit resets, if it has been reached.</param>
-/// <param name="LongLimit">The same for the weekly limit.</param>
-public sealed record UsageNumbers(long FiveHours, long SevenDays, DateTime? ShortLimit, DateTime? LongLimit, IReadOnlyList<CodexLimit> Codex);
+/// <param name="Claude">Its 5-hour and weekly limit, if Claude Code noted them.</param>
+/// <param name="ClaudeAt">When it noted them. That is not all the time.</param>
+public sealed record UsageNumbers(long FiveHours, long SevenDays, IReadOnlyList<AppLimit> Claude, DateTime? ClaudeAt, IReadOnlyList<AppLimit> Codex);
 
 /// <summary>
 /// Counts what Claude Code and Codex used, from the session files they keep on this PC. Takes only
@@ -50,9 +50,42 @@ public sealed class Usage
         foreach (var old in _answers.Where(a => a.Value.At < week).Select(a => a.Key).ToList()) _answers.Remove(old);
         // An answer after the limit means that it no longer applies.
         var limit = _limit is { } l && l.Resets > now && l.At >= _lastAnswer ? _limit : null;
+        var (claude, at) = Claude(Path.Combine(Connections.Home, ".claude.json"));
+        if (limit is { } full)
+        {
+            // Reached just now, which the saved percentages may not know yet.
+            int minutes = full.Short ? 300 : 10080;
+            claude.RemoveAll(c => c.Minutes == minutes);
+            claude.Add(new(100, minutes, full.Resets.ToLocalTime()));
+        }
         return new(
             _answers.Values.Where(a => a.At > now.AddHours(-5)).Sum(a => a.Tokens), _answers.Values.Sum(a => a.Tokens),
-            limit is { Short: true } s ? s.Resets.ToLocalTime() : null, limit is { Short: false } w ? w.Resets.ToLocalTime() : null, Codex());
+            claude, at, Codex());
+    }
+
+    /// <summary>Claude Code keeps the last percentages that it got in its own settings file. Nothing else is taken out of it.</summary>
+    internal static (List<AppLimit> Limits, DateTime? At) Claude(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var json = JsonDocument.Parse(file);
+            var saved = json.RootElement.GetProperty("cachedUsageUtilization");
+            var all = saved.GetProperty("utilization");
+            var limits = new List<AppLimit>();
+            foreach (var (name, minutes) in new[] { ("five_hour", 300), ("seven_day", 10080) })
+            {
+                if (!all.TryGetProperty(name, out var one) || one.ValueKind != JsonValueKind.Object) continue;
+                if (!one.TryGetProperty("utilization", out var used) || used.ValueKind != JsonValueKind.Number) continue;
+                DateTime? resets = one.TryGetProperty("resets_at", out var time) && time.ValueKind == JsonValueKind.String && time.TryGetDateTimeOffset(out var at) ? at.LocalDateTime : null;
+                limits.Add(new(used.GetDouble(), minutes, resets));
+            }
+            return (limits, DateTimeOffset.FromUnixTimeMilliseconds(saved.GetProperty("fetchedAtMs").GetInt64()).LocalDateTime);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentOutOfRangeException)
+        {
+            return ([], null); // No Claude Code here, or a newer format.
+        }
     }
 
     private void ReadNew(string path)
@@ -122,7 +155,7 @@ public sealed class Usage
     }
 
     /// <summary>Codex notes how much of its limits is used in its newest session file.</summary>
-    public static IReadOnlyList<CodexLimit> Codex()
+    public static IReadOnlyList<AppLimit> Codex()
     {
         try
         {
@@ -134,7 +167,7 @@ public sealed class Usage
                 string? line = new StreamReader(file).ReadToEnd().Split('\n').LastOrDefault(l => l.Contains("\"rate_limits\":{"));
                 if (line is null) continue;
                 var limits = JsonNode.Parse(line)?["payload"]?["rate_limits"];
-                var found = new List<CodexLimit>();
+                var found = new List<AppLimit>();
                 foreach (var limit in new[] { limits?["primary"], limits?["secondary"] })
                 {
                     if (limit is null) continue;

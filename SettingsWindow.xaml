@@ -29,29 +29,36 @@
             <Setter Property="Margin" Value="0,0,0,4" />
         </Style>
 
-        <!-- A row with a name, an explanation (Tag) and a switch -->
+        <!-- A row with a name, an explanation (Tag) and a switch. Only the switch itself takes clicks. Padding keeps the words clear of it. -->
+        <CornerRadius x:Key="RowCorners">8</CornerRadius>
         <Style x:Key="Switch" TargetType="CheckBox">
             <Setter Property="Foreground" Value="White" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="0,0,56,0" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
-                        <Border x:Name="Row" Background="{StaticResource Card}" CornerRadius="8" Padding="16,11" Margin="0,0,0,4"
-                                BorderThickness="1" BorderBrush="Transparent">
-                            <DockPanel>
-                                <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0">
-                                    <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="#9AFFFFFF" />
-                                    <Ellipse x:Name="Knob" Width="12" Height="12" Fill="#D0FFFFFF" HorizontalAlignment="Left" Margin="4,0" />
-                                </Grid>
-                                <StackPanel VerticalAlignment="Center">
+                        <Grid x:Name="All" Margin="0,0,0,4">
+                            <Border x:Name="Row" IsHitTestVisible="False" Background="{StaticResource Card}" CornerRadius="{DynamicResource RowCorners}" Padding="16,11"
+                                    BorderThickness="1" BorderBrush="Transparent">
+                                <StackPanel VerticalAlignment="Center" Margin="{TemplateBinding Padding}">
                                     <ContentPresenter />
                                     <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource Note}" />
                                 </StackPanel>
-                            </DockPanel>
-                        </Border>
+                            </Border>
+                            <Border Background="Transparent" Padding="5" Margin="0,0,12,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Grid>
+                                    <Border x:Name="Track" Width="40" Height="20" CornerRadius="10" BorderThickness="1" BorderBrush="#9AFFFFFF" />
+                                    <Ellipse x:Name="Knob" Width="12" Height="12" Fill="#D0FFFFFF" HorizontalAlignment="Left" Margin="4,0" />
+                                </Grid>
+                            </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="#1EFFFFFF" />
+                                <Setter TargetName="Track" Property="Background" Value="#24FFFFFF" />
+                                <Setter TargetName="Knob" Property="Width" Value="14" />
+                                <Setter TargetName="Knob" Property="Height" Value="14" />
+                                <Setter TargetName="Knob" Property="Margin" Value="3,0" />
                             </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
                                 <Setter TargetName="Row" Property="BorderBrush" Value="White" />
@@ -63,12 +70,46 @@
                                 <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Row" Property="Opacity" Value="0.45" />
+                                <Setter TargetName="All" Property="Opacity" Value="0.45" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- Buttons of the Discord guide -->
+        <Style x:Key="Plain" TargetType="Button">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Background" Value="#26FFFFFF" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="13,5" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value="0.8" /></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Face" Property="BorderBrush" Value="#7C87FF" /></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value="0.4" /></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Main" TargetType="Button" BasedOn="{StaticResource Plain}">
+            <Setter Property="Foreground" Value="Black" />
+            <Setter Property="Background" Value="White" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="Page" TargetType="Hyperlink">
+            <Setter Property="Foreground" Value="#A9B1FF" />
+            <Setter Property="Cursor" Value="Hand" />
         </Style>
     </Window.Resources>
 
@@ -200,13 +241,13 @@
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Music}" Content="Music" Tag="Song, artwork and playback buttons" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SongPeek}" IsEnabled="{Binding Music}" Content="Show new songs" Tag="The small island opens for a moment when the song changes" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SoundBars}" IsEnabled="{Binding Music}" Content="Bars follow the sound" Tag="Measured on this PC only, never recorded. Off shows a calm wave." />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Lyrics}" IsEnabled="{Binding Music}" Content="Lyrics" Tag="In English letters. Looked up on lrclib.net, which sees the song and artist." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Lyrics}" IsEnabled="{Binding Music}" Content="Lyrics" Tag="In English letters or the original. Looked up on lrclib.net, which sees the song and artist." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Calendar}" Content="Calendar" Tag="Days you can scroll through" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Timer}" Content="Timer" Tag="Countdown with pause and cancel" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" IsEnabled="{Binding Timer}" Content="Timer sound" Tag="A soft chime when the time is up" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Controls}" Content="Control center" Tag="Wi-Fi, Bluetooth, second screen, microphone, volume and brightness" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SystemStats}" Content="System" Tag="Processor, memory, storage and network" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsagePage}" Content="Claude and Codex usage" Tag="Tokens and limits, counted from the files they keep on this PC" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsagePage}" Content="Claude and Codex usage" Tag="Their limits, for the ones switched on under Integrations" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BatteryAlerts}" Content="Battery alerts" Tag="Charger plugged in or out, and low battery at 20% and 10%" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DeviceAlerts}" Content="Headphone alerts" Tag="When headphones or speakers connect or disconnect" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsbAlerts}" Content="USB alerts" Tag="When a USB device is plugged in or taken out. Click the alert to open a drive." />
@@ -222,25 +263,97 @@
                             <TextBlock Text="WhatsApp" VerticalAlignment="Center" />
                         </StackPanel>
                     </CheckBox>
-                    <CheckBox x:Name="DiscordBox" Uid="discord" Style="{StaticResource Switch}" AutomationProperties.Name="Discord" Click="Discord_Click">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
-                            <local:Icon Kind="discord-logo" Size="18" Foreground="#7C87FF" Margin="0,0,10,0" VerticalAlignment="Center" />
-                            <TextBlock Text="Discord" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </CheckBox>
-                    <Border x:Name="DiscordSetup" Style="{StaticResource CardBox}" Visibility="Collapsed">
-                        <StackPanel>
-                            <TextBlock Text="Set up Discord, once" FontWeight="SemiBold" Margin="0,0,0,4" />
-                            <TextBlock Style="{StaticResource Note}" Text="Discord only tells an app of your own who joins a call. Making one is free and takes about two minutes." />
-                            <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" Text="1. Open Discord's page, choose New Application and name it Divi." />
-                            <TextBlock Style="{StaticResource Note}" Margin="0,4,0,0" Text="2. On its OAuth2 page, add this under Redirects, then save:" />
-                            <TextBox x:Name="RedirectBox" IsReadOnly="True" Margin="14,4,0,0" HorizontalAlignment="Left" AutomationProperties.Name="Redirect address" />
-                            <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0" Text="3. Copy the Client ID from the same page, paste it here and connect. Discord then asks if that's OK." />
-                            <TextBox x:Name="DiscordIdBox" Margin="14,4,0,0" Width="240" HorizontalAlignment="Left" AutomationProperties.Name="Discord Client ID" />
-                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                <Button Content="Open Discord's page" Margin="0,0,8,0" Tag="https://discord.com/developers/applications" Click="Page_Click" />
-                                <Button Content="Connect" Click="DiscordConnect_Click" />
+                    <Grid>
+                        <CheckBox x:Name="DiscordBox" Uid="discord" Style="{StaticResource Switch}" Padding="0,0,94,0" AutomationProperties.Name="Discord" Click="Discord_Click">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
+                                <local:Icon Kind="discord-logo" Size="18" Foreground="#7C87FF" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Discord" VerticalAlignment="Center" />
                             </StackPanel>
+                        </CheckBox>
+                        <Button x:Name="GuideButton" Style="{StaticResource Plain}" Padding="5" Margin="0,0,70,4" HorizontalAlignment="Right"
+                                ToolTip="How to connect Discord" AutomationProperties.Name="How to connect Discord" Click="Guide_Click">
+                            <local:Icon Kind="caret-left" Size="14" Foreground="White" RenderTransformOrigin="0.5,0.5">
+                                <local:Icon.RenderTransform><RotateTransform x:Name="GuideArrow" Angle="-90" /></local:Icon.RenderTransform>
+                            </local:Icon>
+                        </Button>
+                    </Grid>
+                    <Border x:Name="DiscordGuide" Background="{StaticResource Card}" CornerRadius="0,0,8,8" Padding="17,14,16,16" Margin="0,-3,0,4" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,14" Text="Discord only tells an app of your own who joins a call. Making one is free, and you do this once." />
+                            <DockPanel x:Name="Step1" Margin="0,0,0,0">
+                                <Border x:Name="Badge1" Width="24" Height="24" CornerRadius="12" BorderThickness="1.5" Margin="0,0,13,0" VerticalAlignment="Top">
+                                    <TextBlock x:Name="Number1" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock x:Name="Title1" Text="Make your Discord app" Margin="0,2,0,0" />
+                                    <StackPanel x:Name="Body1" Visibility="Collapsed">
+                                        <TextBlock Style="{StaticResource Note}">Open <Hyperlink Style="{StaticResource Page}" Click="DiscordApps_Click">Discord's app page</Hyperlink>, click New Application and name it Divi.</TextBlock>
+                                        <StackPanel Orientation="Horizontal" Margin="0,11,0,0">
+                                            <Button Style="{StaticResource Main}" Content="Next" Click="StepNext_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel x:Name="Step2" Margin="0,14,0,0">
+                                <Border x:Name="Badge2" Width="24" Height="24" CornerRadius="12" BorderThickness="1.5" Margin="0,0,13,0" VerticalAlignment="Top">
+                                    <TextBlock x:Name="Number2" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock x:Name="Title2" Text="Paste its Application ID" Margin="0,2,0,0" />
+                                    <StackPanel x:Name="Body2" Visibility="Collapsed">
+                                        <TextBlock Style="{StaticResource Note}" Text="It is on your app's General Information page." />
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Grid Width="215" Margin="0,0,8,0">
+                                                <PasswordBox x:Name="DiscordIdBox" MaxLength="40" PasswordChanged="DiscordId_Changed" AutomationProperties.Name="Discord Application ID, hidden" />
+                                                <TextBox x:Name="DiscordIdShown" IsReadOnly="True" Visibility="Collapsed" AutomationProperties.Name="Discord Application ID" />
+                                            </Grid>
+                                            <Button x:Name="EyeButton" Style="{StaticResource Plain}" Padding="8,6" ToolTip="Show the ID" AutomationProperties.Name="Show the ID" Click="Eye_Click">
+                                                <local:Icon x:Name="EyeIcon" Kind="eye" Size="18" Foreground="White" />
+                                            </Button>
+                                            <Button Style="{StaticResource Plain}" Content="Paste" Click="DiscordPaste_Click" />
+                                        </StackPanel>
+                                        <TextBlock x:Name="DiscordIdNote" Style="{StaticResource Note}" Margin="0,6,0,0" Visibility="Collapsed" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,11,0,0">
+                                            <Button Style="{StaticResource Main}" Content="Next" Click="StepNext_Click" />
+                                            <Button Style="{StaticResource Plain}" Content="Back" Click="StepBack_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel x:Name="Step3" Margin="0,14,0,0">
+                                <Border x:Name="Badge3" Width="24" Height="24" CornerRadius="12" BorderThickness="1.5" Margin="0,0,13,0" VerticalAlignment="Top">
+                                    <TextBlock x:Name="Number3" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock x:Name="Title3" Text="Add the return address" Margin="0,2,0,0" />
+                                    <StackPanel x:Name="Body3" Visibility="Collapsed">
+                                        <TextBlock Style="{StaticResource Note}">Copy this, open <Hyperlink Style="{StaticResource Page}" Click="DiscordOAuth_Click">your app's OAuth2 page</Hyperlink>, click Add Redirect, paste it and save.</TextBlock>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBox x:Name="RedirectBox" Width="215" Margin="0,0,8,0" IsReadOnly="True" AutomationProperties.Name="Return address" />
+                                            <Button x:Name="CopyButton" Style="{StaticResource Plain}" Content="Copy" Click="DiscordCopy_Click" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,11,0,0">
+                                            <Button Style="{StaticResource Main}" Content="Next" Click="StepNext_Click" />
+                                            <Button Style="{StaticResource Plain}" Content="Back" Click="StepBack_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel x:Name="Step4" Margin="0,14,0,0">
+                                <Border x:Name="Badge4" Width="24" Height="24" CornerRadius="12" BorderThickness="1.5" Margin="0,0,13,0" VerticalAlignment="Top">
+                                    <TextBlock x:Name="Number4" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel>
+                                    <TextBlock x:Name="Title4" Text="Connect" Margin="0,2,0,0" />
+                                    <StackPanel x:Name="Body4" Visibility="Collapsed">
+                                        <TextBlock x:Name="ConnectNote" Style="{StaticResource Note}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,11,0,0">
+                                            <Button x:Name="ConnectButton" Style="{StaticResource Main}" Content="Connect" Click="DiscordConnect_Click" />
+                                            <Button Style="{StaticResource Plain}" Content="Back" Click="StepBack_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DockPanel>
                         </StackPanel>
                     </Border>
                     <TextBlock Style="{StaticResource Group}" Text="Coding" />
@@ -327,5 +440,19 @@
                 </StackPanel>
             </Grid>
         </ScrollViewer>
+
+        <!-- Asks before the ID becomes readable -->
+        <Grid x:Name="ShowIdAlert" Grid.ColumnSpan="2" Background="#B0000000" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="ShowIdAlert_KeyDown">
+            <Border Width="390" Padding="22" CornerRadius="12" Background="#2F3136" BorderBrush="#5A5D65" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="Show your Application ID?" FontSize="17" FontWeight="SemiBold" />
+                    <TextBlock Style="{StaticResource Note}" Margin="0,6,0,18" Text="Anyone who can see your screen can read it. It hides again after 10 seconds." />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="ShowIdCancel" Style="{StaticResource Plain}" Content="Cancel" Click="ShowIdCancel_Click" />
+                        <Button x:Name="ShowIdYes" Style="{StaticResource Main}" Margin="0" Content="Show" Click="ShowIdYes_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

@@ -1,6 +1,9 @@
 using System.Net.Http;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
 
 namespace Divi;
@@ -18,6 +21,7 @@ public partial class MainWindow
     private LyricsState _lyricsState;
     private string _lyricsFor = "";
     private bool _askLyrics, _lyricsInView;
+    private SongLyrics? _lyrics;
     /// <summary>Lets a test look songs up although its music is made up.</summary>
     internal bool DemoOnline { get; set; }
 
@@ -63,7 +67,8 @@ public partial class MainWindow
 
     private void ShowWords(SongLyrics lyrics)
     {
-        Words.Show(lyrics);
+        _lyrics = lyrics;
+        Words.Show(lyrics.Original is { } own && _settings.LyricsOriginal ? own : lyrics.Lines, lyrics.Timed);
         Words.Follow(Media.Position + Early, jump: true);
     }
 
@@ -77,17 +82,12 @@ public partial class MainWindow
         Swap(SongSide, !instead);
         Swap(Words, words && !_askLyrics);
         Swap(LyricsAsk, _askLyrics);
+        Swap(LettersButton, words && !_askLyrics && _lyrics?.Original is not null);
+        LettersButton.ToolTip = _settings.LyricsOriginal ? "Show in English letters" : "Show the original letters";
 
-        string icon = instead ? "play-pause" : "microphone-stage";
-        if (LyricsButton.Tag as string != icon)
-        {
-            LyricsButton.Tag = icon;
-            LyricsButton.Content = new Icon(icon, 16);
-        }
-        LyricsButton.Background = instead ? Brushes.White : Frozen(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
-        LyricsButton.Foreground = instead ? Brushes.Black : Brushes.White;
         LyricsButton.IsEnabled = instead || _lyricsState is not (LyricsState.None or LyricsState.Looking);
-        LyricsButton.Opacity = LyricsButton.IsEnabled ? 1 : 0.4;
+        Light(LyricsButton, words && !_askLyrics);
+        Light(LettersButton, !_settings.LyricsOriginal);
         LyricsButton.ToolTip = instead ? "Back to the buttons" : _lyricsState switch
         {
             LyricsState.Looking => "Looking for lyrics",
@@ -96,6 +96,19 @@ public partial class MainWindow
             _ => "Lyrics",
         };
     }
+
+    /// <summary>White light around the icon while it is on, dim while it is off.</summary>
+    private static void Light(Button button, bool on)
+    {
+        var icon = (UIElement)button.Content;
+        button.Tag = on;
+        if (icon.Effect is not DropShadowEffect glow) icon.Effect = glow = new() { Color = Colors.White, ShadowDepth = 0, BlurRadius = 14, Opacity = 0 };
+        var time = TimeSpan.FromMilliseconds(180);
+        glow.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(on ? 1 : 0, time));
+        icon.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : !button.IsEnabled ? 0.22 : button.IsMouseOver ? 0.85 : 0.55, time));
+    }
+
+    private void Light_Mouse(object sender, System.Windows.Input.MouseEventArgs e) => Light((Button)sender, ((Button)sender).Tag is true);
 
     private static void Swap(UIElement element, bool show)
     {
@@ -118,6 +131,13 @@ public partial class MainWindow
         ShowLyrics();
     }
 
+    private void Letters_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.LyricsOriginal = !_settings.LyricsOriginal;
+        if (_lyrics is { } lyrics) ShowWords(lyrics);
+        ShowLyrics();
+    }
+
     private void LyricsYes_Click(object sender, RoutedEventArgs e)
     {
         _askLyrics = false;
@@ -133,7 +153,7 @@ public partial class MainWindow
     }
 
 #if DEBUG
-    internal string LyricsNow => $"{_lyricsState}, {(_askLyrics ? "question" : _lyricsInView ? "lyrics" : "buttons")}, song side {SongSide.Visibility}, words {Words.Visibility}, button {(LyricsButton.IsEnabled ? "on" : "off")}";
+    internal string LyricsNow => $"{_lyricsState}, {(_askLyrics ? "question" : _lyricsInView ? "lyrics" : "buttons")}, song side {SongSide.Visibility}, words {Words.Visibility}, button {(LyricsButton.IsEnabled ? "on" : "off")}, Aa {(LettersButton.IsHitTestVisible ? Words.EnglishPart > 0.9 ? "English letters" : "original" : "hidden")}";
 
     /// <summary>Example lines for pictures. Nothing is looked up in demos.</summary>
     internal void DemoLyrics(SongLyrics? lyrics, bool ask = false)

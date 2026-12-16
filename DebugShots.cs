@@ -1,6 +1,7 @@
 #if DEBUG
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -82,14 +83,23 @@ internal static class DebugShots
         // Usage, with made-up numbers.
         island.GoTo(MainWindow.Page.Usage);
         var soon = DateTime.Today.AddHours(23.99);
-        island.ShowUsage(new(2_170_000, 12_600_000, null, null, []));
+        island.ShowUsage(new(2_170_000, 12_600_000, [], null, []));
         await Shot(island, folder, "U1-no-codex");
-        island.ShowUsage(new(840_000, 12_600_000, soon, null, [new(63, 300, soon), new(100, 10080, soon.AddDays(3))]));
+        island.ShowUsage(new(840_000, 12_600_000, [new(47, 300, soon), new(7, 10080, soon.AddDays(6))], DateTime.Now.AddMinutes(-72), [new(63, 300, soon), new(100, 10080, soon.AddDays(3))]));
         await Shot(island, folder, "U2-limits");
         settings.Clock24 = !settings.Clock24;
         settings.TextSize = Settings.MaxText;
-        island.ShowUsage(new(840_000, 12_600_000, soon.AddDays(1), null, [new(63, 300, soon), new(100, 10080, soon.AddDays(3))]));
+        island.ShowUsage(new(840_000, 12_600_000, [new(47, 300, DateTime.Now.AddMinutes(-5)), new(93, 10080, soon.AddDays(1))], DateTime.Now.AddMinutes(-72), [new(63, 300, soon), new(100, 10080, soon.AddDays(3))]));
         await Shot(island, folder, "U3-big");
+        island.ShowUsageApps(true, false);
+        await Shot(island, folder, "U4-big-claude");
+        settings.TextSize = 1;
+        await Shot(island, folder, "U5-claude");
+        island.ShowUsageApps(false, true);
+        await Shot(island, folder, "U6-codex");
+        island.ShowUsageApps(false, false);
+        await Shot(island, folder, "U7-none");
+        island.ShowUsageApps(true, true);
         settings.TextSize = 1;
         settings.Clock24 = !settings.Clock24;
         island.SetOpen(false);
@@ -199,7 +209,21 @@ internal static class DebugShots
         await Shot(island, folder, "Y4-long");
         island.DemoLyrics(new(false, [.. Enumerable.Range(1, 12).Select(i => Sung(0, $"Example line {i} without a time"))]));
         await Shot(island, folder, "Y5-plain");
+        List<LyricLine> own = [Sung(0, ""), Sung(60, "\u3053\u308C\u306F\u4F8B\u3067\u3059"), Sung(70, "\u4ECA\u65E5\u306F\u3044\u3044\u5929\u6C17\u3067\u3059\u306D"), Sung(78, "\u3053\u306E\u884C\u3092\u8AAD\u3093\u3067\u304F\u3060\u3055\u3044"), Sung(84, "\u6B21\u306E\u4F8B\u306F\u3082\u3063\u3068\u9577\u3044\u884C\u306B\u306A\u308A\u307E\u3059"), Sung(90, "\u77ED\u3044\u884C")];
+        var letters = Romanize.Song([.. own.Select(l => l.Text)]);
+        SongLyrics foreign = new(true, [.. own.Select((l, i) => l with { Text = letters[i] })], own);
+        settings.LyricsOriginal = false;
+        island.Media.LoadDemo(Cover());
+        island.DemoLyrics(foreign);
+        await Shot(island, folder, "Z1-letters");
+        settings.LyricsOriginal = true;
+        island.DemoLyrics(foreign);
+        await Shot(island, folder, "Z2-original");
+        settings.LyricsOriginal = false;
         settings.TextSize = Settings.MaxText;
+        island.Media.LoadDemo(Cover());
+        island.DemoLyrics(foreign);
+        await Shot(island, folder, "Z3-big");
         island.Media.LoadDemo(Cover());
         island.DemoLyrics(Example());
         await Shot(island, folder, "Y6-big");
@@ -223,6 +247,65 @@ internal static class DebugShots
         await Shot(island, folder, "5a-day-in40");
         island.Ribbon.GoTo(DateTime.Today);
         await Shot(island, folder, "5a-day-back");
+
+        // The month: the big day opens it, a day closes it.
+        var log = new List<string>();
+        string View() => island.MonthView.IsHitTestVisible ? "month" : island.CalendarView.IsHitTestVisible ? "ribbon" : "other";
+        void Click(MonthGrid element, Point at)
+        {
+            var hit = island.InputHitTest(element.TranslatePoint(at, island)) as DependencyObject;
+            while (hit is not null && hit != element) hit = VisualTreeHelper.GetParent(hit);
+            log.Add(hit is null ? "ERROR: not on top there" : "clicked");
+            island.MonthDays.ClickAt(at);
+        }
+        island.ShowMonth(true);
+        for (int i = 1; i <= 4; i++) await Shot(island, folder, $"W0-opening-{i}", 60);
+        await Shot(island, folder, "W1-month");
+        log.Add($"opened: {View()}, {island.MonthDays.Month:yyyy-MM}, rows {island.MonthDays.Rows}");
+        var picked = DateTime.Today.AddDays(8);
+        Click(island.MonthDays, island.MonthDays.PlaceOf(picked));
+        await Shot(island, folder, "W2-picked");
+        log.Add($"after a day: {View()}, ribbon on the day {island.Ribbon.Day == picked}");
+        island.ShowMonth(true);
+        await Shot(island, folder, "W3-two-days");
+        Click(island.MonthDays, island.MonthDays.PlaceOf(picked));
+        await Task.Delay(300);
+        log.Add($"same day again: {View()}, still on it {island.Ribbon.Day == picked}");
+        island.ShowMonth(true);
+        foreach (var (year, month) in new[] { (2027, 1), (2027, 5), (2026, 2), (2028, 2) })
+        {
+            island.MonthDays.GoTo(new(year, month, 1));
+            await Shot(island, folder, $"W4-{year}-{month:00}");
+            // Every day has to be where it is drawn.
+            var first = new DateTime(year, month, 1);
+            int wrong = 0;
+            for (int day = 0; day < DateTime.DaysInMonth(year, month); day++)
+                if ((int)(island.MonthDays.PlaceOf(first.AddDays(day)).X / (island.MonthDays.ActualWidth / 7)) != (int)first.AddDays(day).DayOfWeek || island.MonthDays.PlaceOf(first.AddDays(day)).Y > island.MonthDays.ActualHeight) wrong++;
+            log.Add($"{first:yyyy-MM}: rows {island.MonthDays.Rows}, days in the wrong column or outside: {wrong}");
+        }
+        settings.TextSize = Settings.MaxText;
+        island.MonthDays.GoTo(new(2027, 5, 1));
+        await Shot(island, folder, "W5-big");
+        settings.TextSize = 1;
+        foreach (var design in Enum.GetValues<IslandDesign>())
+        {
+            settings.Design = design;
+            island.MonthDays.Open(picked, DateTime.Today);
+            await Shot(island, folder, $"W6-{design}");
+        }
+        settings.Design = IslandDesign.Notch;
+        island.SetOpen(false);
+        await Task.Delay(400);
+        island.SetOpen(true);
+        await Task.Delay(400);
+        log.Add($"closed and opened again: {View()}");
+        island.ShowMonth(true);
+        island.Turn(1);
+        island.Turn(-1);
+        await Task.Delay(400);
+        log.Add($"another page and back: {View()}");
+        island.Ribbon.GoTo(DateTime.Today);
+        File.WriteAllLines(Path.Combine(folder, "month.txt"), log);
         settings.Timer = false;
         await Shot(island, folder, "5a-only-days");
         settings.Timer = true;
@@ -323,9 +406,7 @@ internal static class DebugShots
             app2.Nav.SelectedIndex = i;
             await Shot(app2, folder, $"9-app-{i}");
         }
-        app2.Nav.SelectedIndex = 2;
-        app2.DiscordSetup.Visibility = Visibility.Visible;
-        await Shot(app2, folder, "9-discord");
+        await SettingsTest(app2, island, fresh, folder);
         app2.PillSlider.Value = 9;
         app2.TextSlider.Value = 0;
         File.WriteAllText(Path.Combine(folder, "limits.txt"), $"pill asked 900% got {fresh.PillSize:P0}, text asked 0% got {fresh.TextSize:P0}");
@@ -334,6 +415,112 @@ internal static class DebugShots
         File.WriteAllText(Path.Combine(folder, "done.txt"), "ok");
         island.Close();
         app.Shutdown();
+    }
+
+    /// <summary>Where a click lands on every switch, the Discord guide from start to end, and Claude's limits asked for live.</summary>
+    private static async Task SettingsTest(SettingsWindow window, MainWindow island, Settings settings, string folder)
+    {
+        var log = new List<string>();
+        int switches = 0, wrong = 0;
+        for (int i = 0; i < window.Pages.Children.Count; i++)
+        {
+            window.Nav.SelectedIndex = i;
+            await Task.Delay(200);
+            foreach (var box in Below(window.Pages.Children[i]).OfType<CheckBox>().Where(b => b.Style == window.FindResource("Switch")))
+            {
+                box.BringIntoView();
+                await Task.Delay(30);
+                switches++;
+                bool Lands(double x, double y)
+                {
+                    var hit = window.InputHitTest(box.TranslatePoint(new Point(x, y), window)) as DependencyObject;
+                    while (hit is not null and not Window) { if (hit == box) return true; hit = VisualTreeHelper.GetParent(hit); }
+                    return false;
+                }
+                double middle = (box.ActualHeight - 4) / 2, right = box.ActualWidth - 37;
+                bool enabled = box.IsEnabled;
+                if (Lands(right, middle) != enabled || Lands(right - 15, middle) != enabled || Lands(30, 20) || Lands(60, middle) || Lands(box.ActualWidth / 2, middle) || Lands(right, 4)) { wrong++; log.Add($"WRONG page {i}: {box.Content} {box.Uid}"); }
+            }
+        }
+        log.Add($"switches {switches}, wrong {wrong}");
+
+        window.Nav.SelectedIndex = 2;
+        void Click(System.Windows.Controls.Primitives.ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Button Named(Panel body, string text) => Below(body).OfType<Button>().First(b => b.Content as string == text);
+        void Check(string what, bool good) => log.Add($"{(good ? "ok" : "WRONG")}: {what}");
+        Check("guide starts closed", window.DiscordGuide.Visibility != Visibility.Visible);
+        window.DiscordBox.IsChecked = true;
+        Click(window.DiscordBox);
+        Check("switching on opens the guide at step 1", window.DiscordGuide.Visibility == Visibility.Visible && window.Body1.Visibility == Visibility.Visible);
+        await Shot(window, folder, "D1");
+        Click(Named(window.Body1, "Next"));
+        Check("the eye is off without an ID", !window.EyeButton.IsEnabled || window.DiscordIdBox.Password != "");
+        Click(Named(window.Body2, "Next"));
+        Check("no ID, no next step", window.Body2.Visibility == Visibility.Visible && window.DiscordIdNote.Visibility == Visibility.Visible);
+        await Shot(window, folder, "D2-empty");
+        window.DiscordIdBox.Password = "123456789012345678";
+        Check("hidden after it is filled in", window.DiscordIdShown.Text == "" && window.DiscordIdShown.Visibility != Visibility.Visible);
+        await Shot(window, folder, "D2-hidden");
+        Click(window.EyeButton);
+        Check("the eye asks first", window.ShowIdAlert.Visibility == Visibility.Visible && window.DiscordIdShown.Text == "");
+        await Shot(window, folder, "D3-alert");
+        Click(window.ShowIdCancel);
+        Check("cancel keeps it hidden", window.ShowIdAlert.Visibility != Visibility.Visible && window.DiscordIdShown.Text == "");
+        Click(window.EyeButton);
+        Click(window.ShowIdYes);
+        Check("show shows it", window.DiscordIdShown is { IsVisible: true, Text: "123456789012345678" });
+        await Shot(window, folder, "D4-shown", 2500);
+        await Task.Delay(8500);
+        Check("hidden again after 10 seconds", window.DiscordIdShown.Text == "" && window.DiscordIdBox.IsVisible);
+        Click(window.EyeButton);
+        Click(window.ShowIdYes);
+        Click(window.GuideButton);
+        Click(window.GuideButton);
+        Check("closing the guide hides it, and it opens at the same step", window.DiscordIdShown.Text == "" && window.Body2.Visibility == Visibility.Visible);
+        Click(window.EyeButton);
+        Click(window.ShowIdYes);
+        window.Nav.SelectedIndex = 1;
+        window.Nav.SelectedIndex = 2;
+        Check("another page hides it", window.DiscordIdShown.Text == "");
+        Click(Named(window.Body2, "Next"));
+        await Shot(window, folder, "D5");
+        Click(Named(window.Body3, "Next"));
+        Check("nothing saved before Connect", settings.DiscordAppId == "");
+        await Shot(window, folder, "D6");
+        Click(Named(window.Body4, "Back"));
+        Check("back", window.Body3.Visibility == Visibility.Visible);
+        Click(Named(window.Body3, "Next"));
+        Click(window.ConnectButton);
+        Check("connect saves the ID", settings is { DiscordAppId: "123456789012345678", Discord: true });
+        void Discord(DiscordLink state) => typeof(DiscordVoice).GetMethod("Set", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(island.Discord, [state]);
+        Discord(DiscordLink.Asking);
+        await Shot(window, folder, "D7-asking");
+        Discord(DiscordLink.On);
+        Check("the guide closes when connected", window.DiscordGuide.Visibility != Visibility.Visible);
+        await Shot(window, folder, "D8-connected");
+        Click(window.GuideButton);
+        await Shot(window, folder, "D9-connected-open");
+        Discord(DiscordLink.Refused);
+        Check("stays open when refused", window.DiscordGuide.Visibility == Visibility.Visible);
+        await Shot(window, folder, "D10-refused");
+
+        var before = await Task.Run(new Usage().Read);
+        var began = DateTime.Now;
+        await ClaudeLimits.Ask();
+        var after = await Task.Run(new Usage().Read);
+        log.Add($"claude: found {ClaudeLimits.Find() is not null}, took {(DateTime.Now - began).TotalSeconds:F1} s, newer {after.ClaudeAt > began}, {string.Join(" | ", before.Claude.Select(c => $"{c.Period} {c.Used}%"))} -> {string.Join(" | ", after.Claude.Select(c => $"{c.Period} {c.Used}% until {c.Resets}"))}, asks again now {ClaudeLimits.ShouldAsk(after.ClaudeAt)}");
+        log.Add($"integrations: claude {Connections.State("claude")}, codex {Connections.State("codex")}");
+        File.WriteAllLines(Path.Combine(folder, "settings.txt"), log);
+
+        static IEnumerable<DependencyObject> Below(DependencyObject top)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(top); i++)
+            {
+                var child = VisualTreeHelper.GetChild(top, i);
+                yield return child;
+                foreach (var deeper in Below(child)) yield return deeper;
+            }
+        }
     }
 
     /// <summary>Spelling of some words, and whether songs from a list (title, artist, seconds) are found. Never writes lyrics down.</summary>
@@ -361,7 +548,7 @@ internal static class DebugShots
                 {
                     string all = string.Join(' ', found.Lines.Select(l => l.Text));
                     bool ordered = found.Lines.Zip(found.Lines.Skip(1)).All(p => p.First.At <= p.Second.At);
-                    what = $"{(found.Timed ? "timed" : "plain")}, {found.Lines.Count} lines, English letters {Romanize.EnglishPart(all):P0}, longest {found.Lines.Max(l => l.Text.Length)}, last at {found.Lines[^1].At.TotalSeconds:F0} s, in order {ordered}";
+                    what = $"{(found.Timed ? "timed" : "plain")}, {found.Lines.Count} lines, English letters {Romanize.EnglishPart(all):P0}, longest {found.Lines.Max(l => l.Text.Length)}, last at {found.Lines[^1].At.TotalSeconds:F0} s, in order {ordered}, original {(found.Original is { } own ? $"{own.Count} lines" : "none")}, alike {(found.Original is null ? 1 : LyricsFinder.Alike(all, string.Join(' ', Romanize.Song([.. found.Original.Select(l => l.Text)])))):F2}";
                 }
                 log.Add($"{song[0]}: {what}, {began.ElapsedMilliseconds} ms");
             }
@@ -412,6 +599,16 @@ internal static class DebugShots
         await Step("other page", 500);
         island.GoTo(MainWindow.Page.Now);
         await Step("back on music", 2500);
+        island.Media.LoadDemo(Cover(), "\u591C\u306B\u99C6\u3051\u308B", "YOASOBI", 261);
+        await Step("Japanese song", 6000);
+        Click(island.LettersButton);
+        await Step("original letters", 500);
+        Click(island.LettersButton);
+        await Step("English letters again", 500);
+        Click(island.LyricsButton);
+        await Step("back to buttons, no Aa there", 500);
+        Click(island.LyricsButton);
+        await Task.Delay(400);
         settings.Lyrics = false;
         await Step("turned off in settings", 1200);
 
@@ -531,7 +728,7 @@ internal static class DebugShots
         {
             var began = DateTime.Now;
             var found = await Task.Run(usage.Read);
-            log.Add($"usage, {turn} time {(DateTime.Now - began).TotalMilliseconds:F0} ms: 5 hours {found.FiveHours}, 7 days {found.SevenDays}, limits {found.ShortLimit} {found.LongLimit}, codex {found.Codex.Count}");
+            log.Add($"usage, {turn} time {(DateTime.Now - began).TotalMilliseconds:F0} ms: 5 hours {found.FiveHours}, 7 days {found.SevenDays}, limits {string.Join(", ", found.Claude.Select(c => $"{c.Period} {c.Used}% until {c.Resets}"))} noted {found.ClaudeAt}, codex {found.Codex.Count}");
         }
         Connections.Home = folder;
         foreach (string name in new[] { "claude", "codex" })

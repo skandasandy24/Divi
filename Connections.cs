@@ -41,6 +41,9 @@ public static partial class Connections
         catch (Exception e) when (Expected(e)) { return Link.Off; }
     }
 
+    /// <summary>An app was connected or disconnected here.</summary>
+    public static event Action? Changed;
+
     /// <summary>Returns null when it worked, or words for the user when it didn't.</summary>
     public static async Task<string?> Set(string app, bool on)
     {
@@ -57,6 +60,7 @@ public static partial class Connections
         {
             return "Its settings couldn't be read or changed, so nothing was touched.";
         }
+        finally { Changed?.Invoke(); }
     }
 
     private static bool Expected(Exception e) =>

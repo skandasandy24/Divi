@@ -17,7 +17,15 @@ public partial class SettingsWindow : Window
 
     private static readonly string[] WhatsNew =
     [
-        "Lyrics in English letters that move with the song. Click the microphone on the music page.",
+        "A step by step guide to connect Discord, under Integrations. Your Application ID stays hidden.",
+        "Claude's limits are asked for when you open the usage page, so they are up to date",
+        "Switching Claude Code or Codex off under Integrations also takes it off the usage page",
+        "In this window only the switch itself reacts to a click, not the whole row",
+        "Click the big day in the calendar to see the whole month",
+        "Claude's 5-hour and weekly limits in percent on the usage page, next to Codex",
+        "Japanese, Chinese, Thai, Greek and more lyrics in English letters too. The language button shows the original.",
+        "Start with Windows opens Divi right after you sign in, without waiting for other apps",
+        "Lyrics in English letters that move with the song. Click the quote marks on the music page.",
         "Game launchers no longer make the island leave, and an island that got stuck puts itself back",
         "New music page: a big cover, with its colours moving softly behind it",
         "Claude, Codex, VS Code and Discord messages glow in the app's colour",
@@ -105,8 +113,8 @@ public partial class SettingsWindow : Window
 
     private static readonly Dictionary<string, string> LinkNotes = new()
     {
-        ["claude"] = "When Claude has answered, or its usage limit is reached",
-        ["codex"] = "When Codex has answered, and when its usage limit is close or reached",
+        ["claude"] = "When Claude has answered or its limit is reached, and its limits on the usage page",
+        ["codex"] = "When Codex has answered or its limit is close, and its limits on the usage page",
         ["vscode"] = "When a task ends or fails, or a command took over 30 seconds",
         ["antigravity"] = "When a task ends or fails, or a command took over 30 seconds",
     };
@@ -116,40 +124,11 @@ public partial class SettingsWindow : Window
         WhatsAppBox.IsChecked = _settings.WhatsApp;
         DiscordBox.IsChecked = _settings.Discord;
         WhatsAppBox.Tag = "Who sent a message, photo, video and so on. Click to open WhatsApp.";
-        RedirectBox.Text = DiscordVoice.Redirect;
-        DiscordIdBox.Text = _settings.DiscordAppId;
-        ShowDiscord();
+        BuildDiscordGuide();
         _island.Discord.StateChanged += ShowDiscord;
         Closed += (_, _) => _island.Discord.StateChanged -= ShowDiscord;
         foreach (var box in new[] { ClaudeBox, CodexBox, VsCodeBox, AntigravityBox }) ShowLink(box, null);
     }
-
-    private void ShowDiscord()
-    {
-        var state = _island.Discord.State;
-        DiscordBox.Tag = state switch
-        {
-            DiscordLink.NeedsId => "Needs a short setup, see below",
-            DiscordLink.NoDiscord => "Waiting for Discord to open",
-            DiscordLink.Connecting => "Connecting…",
-            DiscordLink.Asking => "Discord is asking if this is OK. Say yes there.",
-            DiscordLink.On => "Connected. Says who joins and leaves the call you are in.",
-            DiscordLink.Refused => "Discord said no. Check the steps below, then connect again.",
-            _ => "Who joins and leaves the call you are in",
-        };
-        DiscordSetup.Visibility = state is DiscordLink.NeedsId or DiscordLink.Refused or DiscordLink.Asking ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void Discord_Click(object sender, RoutedEventArgs e) => _settings.Discord = DiscordBox.IsChecked == true;
-
-    private void DiscordConnect_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.DiscordAppId = DiscordIdBox.Text;
-        DiscordIdBox.Text = _settings.DiscordAppId;
-        _island.Discord.Restart(ask: true);
-    }
-
-    private void Page_Click(object sender, RoutedEventArgs e) => QuickControls.Open((string)((Button)sender).Tag);
 
     private static void ShowLink(CheckBox box, string? problem)
     {
@@ -201,6 +180,7 @@ public partial class SettingsWindow : Window
         if (Pages is null) return; // Still loading.
         for (int i = 0; i < Pages.Children.Count; i++)
             Pages.Children[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
+        HideId();
         Scroller.ScrollToTop();
     }
 

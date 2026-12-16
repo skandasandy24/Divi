@@ -11,6 +11,8 @@ public static class Romanize
     private const int Devanagari = 0x900, Bengali = 0x980, Gurmukhi = 0xA00, Gujarati = 0xA80, Tamil = 0xB80, Malayalam = 0xD00;
     /// <summary>A consonant keeps its built-in "a", or has no vowel after it.</summary>
     private const int Plain = 0, Silent = -1;
+    /// <summary>Chinese signs and Japanese letters. 1 stands for scripts that Windows converts.</summary>
+    private const int Han = 0x4E00;
 
     /// <summary>One letter group: a consonant (or none), its vowel, and a nasal sound after it.</summary>
     private sealed class Sound
@@ -19,27 +21,54 @@ public static class Romanize
         public bool Dotted, Nasal, Breath;
     }
 
-    public static string Line(string text)
+    /// <summary>All lines of a song together, because single lines don't tell Japanese from Chinese.</summary>
+    public static List<string> Song(IReadOnlyList<string> lines)
+    {
+        bool japanese = IsJapanese(string.Concat(lines));
+        return [.. lines.Select(l => Line(l, japanese))];
+    }
+
+    public static string Line(string text) => Line(text, IsJapanese(text));
+
+    private static bool IsJapanese(string text)
+    {
+        // Chinese lyrics sometimes have a single Japanese letter in them.
+        int kana = text.Count(Japanese.Is), all = text.Count(c => Kind(c) == Han);
+        return kana > 0 && kana * 20 >= all;
+    }
+
+    private static string Line(string text, bool japanese)
     {
         text = text.Normalize(NormalizationForm.FormC);
         var result = new StringBuilder();
-        bool changed = false;
+        bool changed = false, afterWord = false;
         for (int i = 0; i < text.Length;)
         {
             int kind = Kind(text[i]), end = i + 1;
-            while (end < text.Length && (Kind(text[end]) == kind || kind is >= Devanagari and < 0xE00 && text[end] is '‌' or '‍')) end++;
+            while (end < text.Length && (Kind(text[end]) == kind || kind is >= Devanagari and < 0xE00 && text[end] is '\u200c' or '\u200d')) end++;
             string part = text[i..end];
             i = end;
-            changed |= kind != 0;
-            result.Append(kind switch
+            // These scripts have no spaces of their own, so words next to them need one.
+            bool words = kind is Han or 0xE00;
+            string written = kind switch
             {
                 0 => part,
+                Han when japanese => Japanese.Write(part),
+                Han => Scripts.Chinese(part),
+                0xE00 => Scripts.Thai(part),
+                0x370 => Scripts.Greek(part),
                 0xAC00 => Korean(part),
                 0x400 => Cyrillic(part),
+                1 => Scripts.ByWindows(part),
                 _ => Indic(part, kind),
-            });
+            };
+            changed |= written != part;
+            if ((words || afterWord) && result.Length > 0 && written != "" && char.IsLetterOrDigit(result[^1]) && char.IsLetterOrDigit(written[0])) result.Append(' ');
+            result.Append(written);
+            afterWord = words;
         }
         if (!changed) return text;
+        Punctuation(result);
         for (int i = 0; i < result.Length; i++)
         {
             if (!char.IsLetter(result[i])) continue;
@@ -47,6 +76,26 @@ public static class Romanize
             break;
         }
         return result.ToString();
+    }
+
+    /// <summary>Asian commas, brackets and wide letters become the usual ones.</summary>
+    private static void Punctuation(StringBuilder text)
+    {
+        var result = new StringBuilder();
+        foreach (char c in text.ToString())
+        {
+            string usual = c switch
+            {
+                '\u3001' or '\uFF0C' => ", ", '\u3002' => ". ", '\u3000' or '\u30FB' => " ", '\u301C' or '\uFF5E' => "~",
+                '\u300C' or '\u300E' => " \u201C", '\u300D' or '\u300F' => "\u201D ",
+                '\uFF01' or '\uFF1F' or '\uFF1A' or '\uFF1B' or '\uFF09' => (char)(c - 0xFEE0) + " ",
+                '\uFF08' => " (",
+                >= '\uFF01' and <= '\uFF5E' => ((char)(c - 0xFEE0)).ToString(),
+                _ => c.ToString(),
+            };
+            foreach (char u in usual) if (u != ' ' || result.Length > 0 && result[^1] is not (' ' or '(' or '\u201C')) result.Append(u);
+        }
+        text.Clear().Append(result.ToString().TrimEnd());
     }
 
     /// <summary>How much of the text is in letters that English readers know, 0 to 1.</summary>
@@ -64,10 +113,16 @@ public static class Romanize
 
     private static int Kind(char c) => c switch
     {
-        '।' or '॥' => 0,
-        >= 'ऀ' and < '඀' => c & ~0x7F,
-        >= '가' and <= '힣' => 0xAC00,
-        >= 'Ѐ' and < 'Ԁ' => 0x400,
+        '\u0964' or '\u0965' => 0,
+        >= '\u0900' and < '\u0D80' => c & ~0x7F,
+        >= '\u0E00' and < '\u0E80' => 0xE00,
+        >= '\u0370' and < '\u0400' or >= '\u1F00' and < '\u2000' => 0x370,
+        >= '\u4E00' and <= '\u9FFF' or >= '\u3400' and <= '\u4DBF' or >= '\uF900' and <= '\uFAFF' or '\u3005' or '\u3007' => Han,
+        _ when Japanese.Is(c) => Han,
+        // Armenian, Georgian, Burmese and Ethiopian. Arabic, Hebrew and Khmer are missing on purpose: they come out without vowels or not at all.
+        >= '\u0530' and < '\u0590' or >= '\u10A0' and < '\u1100' or >= '\u1C90' and < '\u1CC0' or >= '\u1000' and < '\u10A0' or >= '\u1200' and < '\u13A0' => 1,
+        >= '\uAC00' and <= '\uD7A3' => 0xAC00,
+        >= '\u0400' and < '\u0500' => 0x400,
         _ => 0,
     };
 

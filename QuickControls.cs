@@ -93,21 +93,84 @@ public static class QuickControls
 
     // ---- Start with Windows -------------------------------------------------
 
+    // Windows opens the programs in its startup list one after another, and some take half a minute each.
+    // A task for the moment of signing in doesn't wait for them.
+
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private static string TaskName => $"Divi for {Environment.UserName}";
 
     public static bool StartWithWindows
     {
-        get
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue("Divi") is string;
-        }
+        get => StartsFrom() is not null || InStartupList();
         set
         {
+            bool done = false;
+            try { done = value ? AddTask() : RemoveTask(); }
+            catch (Exception) { /* Tasks are not allowed here: the startup list still works. */ }
             using var key = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (value) key.SetValue("Divi", $"\"{Environment.ProcessPath}\"");
+            if (value && !done) key.SetValue("Divi", $"\"{Environment.ProcessPath}\" {StartArgument}");
             else key.DeleteValue("Divi", throwOnMissingValue: false);
         }
+    }
+
+    public const string StartArgument = "--startup";
+
+    /// <summary>Moves older versions off the startup list, and follows Divi when its folder was moved.</summary>
+    public static void KeepStartup()
+    {
+        if (InStartupList() || StartsFrom() is { } path && !System.IO.File.Exists(path)) StartWithWindows = true;
+    }
+
+    private static bool InStartupList()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey);
+        return key?.GetValue("Divi") is string;
+    }
+
+    private static dynamic Tasks()
+    {
+        dynamic service = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
+        service.Connect();
+        return service.GetFolder("\\");
+    }
+
+    /// <returns>The program that the task starts, or null if there is no task.</returns>
+    private static string? StartsFrom()
+    {
+        try
+        {
+            dynamic task = Tasks().GetTask(TaskName);
+            return task.Enabled ? (string)task.Definition.Actions[1].Path : null;
+        }
+        catch (Exception) { return null; }
+    }
+
+    private static bool AddTask()
+    {
+        string user = Safe($"{Environment.UserDomainName}\\{Environment.UserName}"), program = Safe(Environment.ProcessPath!);
+        // Priority 4 is normal. The default for tasks is slower.
+        string xml = $"""
+            <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+              <RegistrationInfo><Description>Opens Divi when you sign in. Turn it off in Divi's settings.</Description></RegistrationInfo>
+              <Triggers><LogonTrigger><UserId>{user}</UserId></LogonTrigger></Triggers>
+              <Principals><Principal id="You"><UserId>{user}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+              <Settings>
+                <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+                <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd></IdleSettings><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority>
+              </Settings>
+              <Actions Context="You"><Exec><Command>{program}</Command><Arguments>{StartArgument}</Arguments></Exec></Actions>
+            </Task>
+            """;
+        Tasks().RegisterTask(TaskName, xml, 6, null, null, 3, null); // 6: create or replace, 3: as the user who is signed in.
+        return true;
+
+        static string Safe(string text) => System.Security.SecurityElement.Escape(text);
+    }
+
+    private static bool RemoveTask()
+    {
+        Tasks().DeleteTask(TaskName, 0);
+        return true;
     }
 
     /// <summary>Opens a Windows page or tool such as ms-settings:bluetooth.</summary>

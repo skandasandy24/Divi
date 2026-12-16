@@ -49,6 +49,8 @@ public sealed class Settings : INotifyPropertyChanged
     public bool Lyrics { get; set => Set(ref field, value); }
     /// <summary>Whether the music page shows lyrics or buttons, as it was left.</summary>
     public bool LyricsShown { get; set => Set(ref field, value); }
+    /// <summary>Lyrics in the song's own script instead of English letters.</summary>
+    public bool LyricsOriginal { get; set => Set(ref field, value); }
     public bool Calendar { get; set => Set(ref field, value); } = true;
     public bool Timer { get; set => Set(ref field, value); } = true;
     public bool TimerSound { get; set => Set(ref field, value); } = true;

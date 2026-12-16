@@ -12,7 +12,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Window.ThemeMode is still marked experimental. -->
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
-    <Version>0.11.0</Version>
+    <Version>0.14.0</Version>
     <ApplicationIcon>Assets\Divi.ico</ApplicationIcon>
   </PropertyGroup>
 
@@ -23,6 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Japanese dictionary, for lyrics in English letters. -->
+    <PackageReference Include="Lucene.Net.Analysis.Kuromoji" Version="4.8.0-beta00018" />
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="System.Management" Version="10.0.0" />
   </ItemGroup>

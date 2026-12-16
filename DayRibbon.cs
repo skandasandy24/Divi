@@ -28,6 +28,8 @@ public sealed class DayRibbon : FrameworkElement
 
     /// <summary>Another day is in the middle.</summary>
     public event Action? Changed;
+    /// <summary>The big day in the middle was clicked.</summary>
+    public event Action? MiddleClicked;
 
     public DateTime Today { get; private set; } = DateTime.Today;
     public DateTime Day => _first.AddDays(Math.Round(_at.Target));
@@ -88,7 +90,9 @@ public sealed class DayRibbon : FrameworkElement
         double x = e.GetPosition(this).X - ActualWidth / 2;
         bool click = !_dragged;
         ReleaseMouseCapture();
-        if (click) GoTo(Day.AddDays(Math.Sign(x) * Enumerable.Range(0, Places.Length - 1).MinBy(i => Math.Abs(Places[i] - Math.Abs(x)))));
+        int steps = Enumerable.Range(0, Places.Length - 1).MinBy(i => Math.Abs(Places[i] - Math.Abs(x)));
+        if (click && steps == 0) MiddleClicked?.Invoke();
+        else if (click) GoTo(Day.AddDays(Math.Sign(x) * steps));
         e.Handled = true;
     }
 

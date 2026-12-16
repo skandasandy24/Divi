@@ -61,6 +61,24 @@
         </Style>
 
         <!-- Pill with words on it -->
+        <!-- Only an icon. It lights up while it is on, see Light in MainWindow.Lyrics.cs. -->
+        <Style x:Key="LightButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="TextButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="{DynamicResource TimeFont}" />
@@ -266,8 +284,11 @@
                                 <Button Style="{StaticResource TextButton}" Padding="16,0" Margin="8,0,0,0" Content="Not now" Click="LyricsNo_Click" />
                             </StackPanel>
                         </StackPanel>
-                        <Button x:Name="LyricsButton" Style="{StaticResource PlayerButton}" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                ToolTipService.ShowOnDisabled="True" Click="Lyrics_Click" />
+                        <Button x:Name="LyricsButton" Style="{StaticResource LightButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Content="{local:IconOf quotes, Size=22}"
+                                MouseEnter="Light_Mouse" MouseLeave="Light_Mouse" ToolTipService.ShowOnDisabled="True" Click="Lyrics_Click" />
+                        <Button x:Name="LettersButton" Style="{StaticResource LightButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,38,0,0"
+                                MouseEnter="Light_Mouse" MouseLeave="Light_Mouse"
+                                Visibility="Hidden" IsHitTestVisible="False" Opacity="0" Content="{local:IconOf translate, Size=22}" Click="Letters_Click" />
 
                         <Grid x:Name="Timeline" Grid.Row="1" VerticalAlignment="Bottom">
                             <Grid.ColumnDefinitions>
@@ -324,6 +345,19 @@
                                 <TextBlock x:Name="DayNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </DockPanel>
+                    </DockPanel>
+                </Grid>
+
+                <!-- The whole month, opened from the big day -->
+                <Grid x:Name="MonthView" Background="Transparent" MouseWheel="Month_MouseWheel">
+                    <DockPanel Margin="20,44,20,8">
+                        <Grid DockPanel.Dock="Top" Height="28" Margin="8,0,8,2">
+                            <Button Style="{StaticResource IconButton}" Width="30" Height="28" HorizontalAlignment="Left" Content="{local:IconOf caret-left, Size=13}" ToolTip="Previous month" Click="MonthBack_Click" />
+                            <Button Style="{StaticResource IconButton}" Width="30" Height="28" HorizontalAlignment="Right" Content="{local:IconOf caret-right, Size=13}" ToolTip="Next month" Click="MonthOn_Click" />
+                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="{DynamicResource TitleFont}" FontWeight="Bold" Background="Transparent"
+                                       ToolTip="Back to today" MouseLeftButtonUp="MonthName_Click"><Run x:Name="MonthName" /> <Run x:Name="MonthYear" Foreground="#80FFFFFF" FontWeight="SemiBold" /></TextBlock>
+                        </Grid>
+                        <local:MonthGrid x:Name="MonthDays" VerticalAlignment="Stretch" />
                     </DockPanel>
                 </Grid>
 
@@ -406,29 +440,49 @@
 
                 <!-- Claude and Codex usage -->
                 <Grid x:Name="UsageView">
-                    <Grid Margin="16,46,16,10">
+                    <Grid Margin="12,44,12,8">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition />
-                            <ColumnDefinition />
+                            <ColumnDefinition Width="13" />
                             <ColumnDefinition />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <local:Gauge x:Name="CodexShort" Width="98" Height="98" />
-                            <TextBlock x:Name="CodexShortName" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" />
-                            <TextBlock x:Name="CodexShortNote" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" />
-                        </StackPanel>
-                        <StackPanel x:Name="ClaudeUsage" Grid.Column="1" VerticalAlignment="Center" Background="Transparent">
-                            <StackPanel Height="98">
-                                <local:Icon Kind="claude" Size="34" Foreground="#D97757" HorizontalAlignment="Center" Margin="0,12,0,0" />
-                                <TextBlock x:Name="ClaudeTokens" HorizontalAlignment="Center" FontSize="{DynamicResource TimerFont}" FontWeight="Bold" />
+                        <StackPanel x:Name="ClaudeUsage" Grid.Column="0" MaxWidth="230" VerticalAlignment="Center" Background="Transparent">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,7">
+                                <local:Icon Kind="claude" Size="17" Foreground="#D97757" VerticalAlignment="Center" />
+                                <TextBlock Text="Claude" FontSize="{DynamicResource BodyFont}" FontWeight="Bold" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="ClaudeNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="6,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
-                            <TextBlock x:Name="ClaudeName" Text="Claude" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" />
-                            <TextBlock x:Name="ClaudeNote" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" />
+                            <UniformGrid Rows="1">
+                                <StackPanel>
+                                    <local:Gauge x:Name="ClaudeShort" Width="76" Height="76" />
+                                    <TextBlock x:Name="ClaudeShortName" HorizontalAlignment="Center" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" Margin="0,-3,0,0" />
+                                    <Viewbox StretchDirection="DownOnly" Margin="2,0" HorizontalAlignment="Center"><TextBlock x:Name="ClaudeShortNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" /></Viewbox>
+                                </StackPanel>
+                                <StackPanel>
+                                    <local:Gauge x:Name="ClaudeLong" Width="76" Height="76" />
+                                    <TextBlock x:Name="ClaudeLongName" HorizontalAlignment="Center" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" Margin="0,-3,0,0" />
+                                    <Viewbox StretchDirection="DownOnly" Margin="2,0" HorizontalAlignment="Center"><TextBlock x:Name="ClaudeLongNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" /></Viewbox>
+                                </StackPanel>
+                            </UniformGrid>
                         </StackPanel>
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <local:Gauge x:Name="CodexLong" Width="98" Height="98" />
-                            <TextBlock x:Name="CodexLongName" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" />
-                            <TextBlock x:Name="CodexLongNote" Text="" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" />
+                        <Border x:Name="UsageLine" Grid.Column="1" Width="1" Background="#24FFFFFF" Margin="0,18" />
+                        <StackPanel x:Name="CodexUsage" Grid.Column="2" MaxWidth="230" VerticalAlignment="Center" Background="Transparent">
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,7">
+                                <local:Icon Kind="codex" Size="17" VerticalAlignment="Center" />
+                                <TextBlock Text="Codex" FontSize="{DynamicResource BodyFont}" FontWeight="Bold" Margin="6,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <UniformGrid Rows="1">
+                                <StackPanel>
+                                    <local:Gauge x:Name="CodexShort" Width="76" Height="76" />
+                                    <TextBlock x:Name="CodexShortName" HorizontalAlignment="Center" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" Margin="0,-3,0,0" />
+                                    <Viewbox StretchDirection="DownOnly" Margin="2,0" HorizontalAlignment="Center"><TextBlock x:Name="CodexShortNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" /></Viewbox>
+                                </StackPanel>
+                                <StackPanel>
+                                    <local:Gauge x:Name="CodexLong" Width="76" Height="76" />
+                                    <TextBlock x:Name="CodexLongName" HorizontalAlignment="Center" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" Margin="0,-3,0,0" />
+                                    <Viewbox StretchDirection="DownOnly" Margin="2,0" HorizontalAlignment="Center"><TextBlock x:Name="CodexLongNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" /></Viewbox>
+                                </StackPanel>
+                            </UniformGrid>
                         </StackPanel>
                     </Grid>
                 </Grid>

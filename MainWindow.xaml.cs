@@ -63,7 +63,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         Views.RenderTransform = _viewsShift;
-        foreach (FrameworkElement view in new[] { IdleView, LineView, CompactView, PeekView, SceneView, AlertView, PlayerView, TodayView, CalendarView, ControlsView, SystemView, UsageView })
+        foreach (FrameworkElement view in new[] { IdleView, LineView, CompactView, PeekView, SceneView, AlertView, PlayerView, TodayView, CalendarView, MonthView, ControlsView, SystemView, UsageView })
         {
             view.HorizontalAlignment = HorizontalAlignment.Center;
             view.VerticalAlignment = VerticalAlignment.Top;
@@ -106,6 +106,7 @@ public partial class MainWindow : Window
             _brightnessLevel.Close();
             _volumeLevel.Close();
             _settingsWindow?.Close();
+            Connections.Changed -= FindUsageApps;
             StopOtherApps();
             Audio.Dispose();
             Brightness.Dispose();
@@ -115,6 +116,8 @@ public partial class MainWindow : Window
     private async Task StartServices()
     {
         _mouse.Start();
+        Connections.Changed += FindUsageApps;
+        FindUsageApps();
         WatchLevels();
         WatchOtherApps();
         try { Audio.Start(); }
@@ -123,8 +126,11 @@ public partial class MainWindow : Window
         _ = FindRadios();
         await Brightness.StartAsync();
         UpdateLevels();
-        try { await Media.StartAsync(); }
-        catch (Exception) { /* No media API on this PC: everything else still works. */ }
+        for (int i = 0; i < 5; i++)
+        {
+            try { await Media.StartAsync(); break; }
+            catch (Exception) { await Task.Delay(4000); /* Windows is still starting, or has no media API: everything else still works. */ }
+        }
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -186,6 +192,8 @@ public partial class MainWindow : Window
         _shapes[PlayerView] = Sized(open, 60 + song + time, 34);
         _shapes[TodayView] = Sized(open, 130 + 60 * extra, 34);
         _shapes[CalendarView] = Sized(open, 54 + (_settings.Calendar ? 108 : 0) + (_settings.Timer ? 82 * text : 48), 34);
+        MonthDays.TextScale = text;
+        _shapes[MonthView] = Sized(open, MonthHeight(MonthDays.Rows), 34);
         _shapes[ControlsView] = Sized(open, 118 + 72 * text, 34);
         _shapes[SystemView] = _shapes[UsageView] = Sized(open, 208 + 60 * extra, 34);
         foreach (var (view, shape) in _shapes)
@@ -200,7 +208,7 @@ public partial class MainWindow : Window
         // Spare room around the largest view for the spring to overshoot into.
         double gap = IslandShape.TopGap(_settings.Design), scale = _settings.PillSize;
         Stage.Width = _shapes[TodayView].Width + 70;
-        Stage.Height = _shapes.Values.Max(s => s.Height) + gap + 26;
+        Stage.Height = Math.Max(_shapes.Values.Max(s => s.Height), MonthHeight(6)) + gap + 26;
         Stage.LayoutTransform = new ScaleTransform(scale, scale);
         Views.Margin = new Thickness(0, gap, 0, 0);
         Width = Math.Ceiling(Stage.Width * scale);
@@ -482,7 +490,7 @@ public partial class MainWindow : Window
     }
 
     private bool IsPage(FrameworkElement view) =>
-        view == PlayerView || view == TodayView || view == CalendarView || view == ControlsView || view == SystemView || view == UsageView;
+        view == PlayerView || view == TodayView || view == CalendarView || view == MonthView || view == ControlsView || view == SystemView || view == UsageView;
 
     private void AimAt(FrameworkElement view)
     {
