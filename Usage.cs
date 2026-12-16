@@ -18,7 +18,8 @@ public sealed record AppLimit(double Used, double Minutes, DateTime? Resets)
 /// <param name="FiveHours">Claude tokens on this PC in the last 5 hours.</param>
 /// <param name="Claude">Its 5-hour and weekly limit, if Claude Code noted them.</param>
 /// <param name="ClaudeAt">When it noted them. That is not all the time.</param>
-public sealed record UsageNumbers(long FiveHours, long SevenDays, IReadOnlyList<AppLimit> Claude, DateTime? ClaudeAt, IReadOnlyList<AppLimit> Codex);
+/// <param name="CodexAt">When Codex told or noted its limits.</param>
+public sealed record UsageNumbers(long FiveHours, long SevenDays, IReadOnlyList<AppLimit> Claude, DateTime? ClaudeAt, IReadOnlyList<AppLimit> Codex, DateTime? CodexAt = null);
 
 /// <summary>
 /// Counts what Claude Code and Codex used, from the session files they keep on this PC. Takes only
@@ -58,9 +59,12 @@ public sealed class Usage
             claude.RemoveAll(c => c.Minutes == minutes);
             claude.Add(new(100, minutes, full.Resets.ToLocalTime()));
         }
+        // Codex's own answer, unless it has noted something newer since.
+        var (codex, codexAt) = CodexNoted();
+        if (CodexLimits.Latest is { } told && !(codexAt > told.At)) (codex, codexAt) = (told.Limits, told.At);
         return new(
             _answers.Values.Where(a => a.At > now.AddHours(-5)).Sum(a => a.Tokens), _answers.Values.Sum(a => a.Tokens),
-            claude, at, Codex());
+            claude, at, codex, codexAt);
     }
 
     /// <summary>Claude Code keeps the last percentages that it got in its own settings file. Nothing else is taken out of it.</summary>
@@ -155,7 +159,9 @@ public sealed class Usage
     }
 
     /// <summary>Codex notes how much of its limits is used in its newest session file.</summary>
-    public static IReadOnlyList<AppLimit> Codex()
+    public static IReadOnlyList<AppLimit> Codex() => CodexNoted().Limits;
+
+    private static (IReadOnlyList<AppLimit> Limits, DateTime? At) CodexNoted()
     {
         try
         {
@@ -174,10 +180,10 @@ public sealed class Usage
                     DateTime? resets = (long?)limit["resets_at"] is { } at ? DateTimeOffset.FromUnixTimeSeconds(at).LocalDateTime : null;
                     found.Add(new(resets < DateTime.Now ? 0 : (double?)limit["used_percent"] ?? 0, (double?)limit["window_minutes"] ?? 0, resets));
                 }
-                if (found.Count > 0) return found;
+                if (found.Count > 0) return (found, one.LastWriteTime);
             }
         }
         catch (Exception) { /* No Codex here, or a newer format. */ }
-        return [];
+        return ([], null);
     }
 }

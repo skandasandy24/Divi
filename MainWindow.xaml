@@ -472,6 +472,7 @@
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,7">
                                 <local:Icon Kind="codex" Size="17" VerticalAlignment="Center" />
                                 <TextBlock Text="Codex" FontSize="{DynamicResource BodyFont}" FontWeight="Bold" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="CodexNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="6,0,0,0" VerticalAlignment="Center" />
                             </StackPanel>
                             <UniformGrid Rows="1">
                                 <StackPanel>

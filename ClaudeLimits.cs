@@ -65,25 +65,5 @@ public static class ClaudeLimits
 
     private static bool _never;
 
-    /// <summary>Claude Code on its own, or the one inside an editor's extension.</summary>
-    internal static string? Find()
-    {
-        if (_never) return null;
-        try
-        {
-            var places = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(Path.IsPathFullyQualified).Append(Path.Combine(Connections.Home, ".local", "bin")).Select(p => Path.Combine(p, "claude.exe"));
-            if (places.FirstOrDefault(File.Exists) is { } own) return own;
-
-            return (from editor in new[] { ".vscode", ".vscode-insiders", ".cursor", ".windsurf", ".antigravity" }
-                    let folder = new DirectoryInfo(Path.Combine(Connections.Home, editor, "extensions"))
-                    where folder.Exists
-                    from extension in folder.EnumerateDirectories("anthropic.claude-code-*")
-                    let program = new FileInfo(Path.Combine(extension.FullName, "resources", "native-binary", "claude.exe"))
-                    where program.Exists
-                    orderby program.LastWriteTimeUtc descending
-                    select program.FullName).FirstOrDefault();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
-    }
+    private static string? Find() => _never ? null : AgentPrograms.Claude();
 }

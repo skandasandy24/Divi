@@ -563,7 +563,31 @@ internal static class DebugShots
         var began = DateTime.Now;
         await ClaudeLimits.Ask();
         var after = await Task.Run(new Usage().Read);
-        log.Add($"claude: found {ClaudeLimits.Find() is not null}, took {(DateTime.Now - began).TotalSeconds:F1} s, newer {after.ClaudeAt > began}, {string.Join(" | ", before.Claude.Select(c => $"{c.Period} {c.Used}%"))} -> {string.Join(" | ", after.Claude.Select(c => $"{c.Period} {c.Used}% until {c.Resets}"))}, asks again now {ClaudeLimits.ShouldAsk(after.ClaudeAt)}");
+        log.Add($"claude: found {AgentPrograms.Claude() is not null}, took {(DateTime.Now - began).TotalSeconds:F1} s, newer {after.ClaudeAt > began}, {string.Join(" | ", before.Claude.Select(c => $"{c.Period} {c.Used}%"))} -> {string.Join(" | ", after.Claude.Select(c => $"{c.Period} {c.Used}% until {c.Resets}"))}, asks again now {ClaudeLimits.ShouldAsk(after.ClaudeAt)}");
+        began = DateTime.Now;
+        await CodexLimits.Ask();
+        after = await Task.Run(new Usage().Read);
+        log.Add($"codex: found {AgentPrograms.Codex() is not null}, took {(DateTime.Now - began).TotalSeconds:F1} s, newer {after.CodexAt > began}, {string.Join(" | ", after.Codex.Select(c => $"{c.Period} {c.Used}% until {c.Resets}"))}, asks again now {CodexLimits.ShouldAsk}");
+        // The page itself, from opening it to Codex's real numbers.
+        string usagePage = "nothing came";
+        var real = new MainWindow(new Settings()) { IsDemo = true, DemoOnline = true };
+        real.Show();
+        await Task.Delay(800);
+        typeof(CodexLimits).GetField("_notBefore", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, DateTime.MinValue);
+        real.KeepOpen(true);
+        real.GoTo(MainWindow.Page.Usage);
+        real.ShowUsageApps(true, true);
+        began = DateTime.Now;
+        bool asked = false;
+        while (DateTime.Now - began < TimeSpan.FromSeconds(40))
+        {
+            await Task.Delay(100);
+            if (real.CodexNote.Text == "updating…") asked = true;
+            else if (asked) { usagePage = $"asked, then {real.CodexShortName.Text} {real.CodexShortNote.Text}, {real.CodexLongName.Text} {real.CodexLongNote.Text} after {(DateTime.Now - began).TotalSeconds:F1} s"; break; }
+        }
+        log.Add($"usage page: {usagePage}");
+        real.Close();
+        log.Add($"editors: vscode {Connections.State("vscode")}, antigravity {Connections.State("antigravity")}");
         log.Add($"integrations: claude {Connections.State("claude")}, codex {Connections.State("codex")}");
         File.WriteAllLines(Path.Combine(folder, "settings.txt"), log);
 
@@ -795,6 +819,11 @@ internal static class DebugShots
             if (File.Exists(file)) File.Copy(file, file + ".on", true);
             log.Add($"{name} off: {await Connections.Set(name, false) ?? "ok"}, {Connections.State(name)}, same as before: {(File.Exists(file) ? File.ReadAllText(file) : "") == before}");
         }
+        log.AddRange(await Task.Run(() => FindEditors(folder)));
+        bool live = AgentPrograms.Codex() is not null;
+        await CodexLimits.Ask();
+        log.Add($"codex found in the copy: {live}; without it: {CodexLimits.Latest?.Limits.Count ?? 0} limits");
+        log.Add($"codex answer read: {string.Join(", ", CodexLimits.Read(System.Text.Json.Nodes.JsonNode.Parse("""{"primary":{"usedPercent":41,"windowDurationMins":300,"resetsAt":1797456712},"secondary":null}""")))}");
         // VS Code reads this, so its extension goes into the copy too.
         Environment.SetEnvironmentVariable("VSCODE_EXTENSIONS", Path.Combine(folder, ".vscode", "extensions"));
         log.Add($"vscode: {Connections.State("vscode")}, antigravity: {Connections.State("antigravity")}");
@@ -816,7 +845,7 @@ internal static class DebugShots
         Directory.CreateDirectory(sessions);
         foreach (int percent in new[] { 40, 92, 100 })
         {
-            File.WriteAllText(Path.Combine(sessions, "rollout-example.jsonl"), "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":" + percent + ".0,\"window_minutes\":300,\"resets_at\":1797400000},\"secondary\":{\"used_percent\":10.0,\"window_minutes\":10080}}}}\n{}\n");
+            File.WriteAllText(Path.Combine(sessions, "rollout-example.jsonl"), "{\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"primary\":{\"used_percent\":" + percent + ".0,\"window_minutes\":300,\"resets_at\":" + DateTimeOffset.Now.AddHours(3).ToUnixTimeSeconds() + "},\"secondary\":{\"used_percent\":10.0,\"window_minutes\":10080}}}}\n{}\n");
             log.Add($"codex at {percent}%: {AppEvents.Read("codex", "{\"type\":\"agent-turn-complete\"}")}");
         }
         foreach (string text in new[] { "hello there", "\U0001F4F7 Photo", "Example Friend: \U0001F3A5 Video", "\U0001F3A4 Voice message (0:05)", "Missed voice call", "Example Friend: Sticker", "note: buy milk" })
@@ -838,6 +867,49 @@ internal static class DebugShots
         }
         File.WriteAllLines(Path.Combine(folder, "links.txt"), log);
         app.Shutdown();
+    }
+
+    /// <summary>Looks for editors in made-up folders that are laid out like the real ones.</summary>
+    private static List<string> FindEditors(string folder)
+    {
+        var log = new List<string>();
+        var (folders, installed) = (Connections.ProgramFolders, Connections.Installed);
+        string programs = Path.Combine(folder, "Programs"), other = Path.Combine(folder, "Other drive");
+        try
+        {
+            foreach (string old in new[] { programs, other }) if (Directory.Exists(old)) Directory.Delete(old, true);
+            Connections.ProgramFolders = [programs];
+            void Check(string what, string app, string? wanted, params (string Name, string Folder)[] listed)
+            {
+                Connections.Installed = () => listed;
+                string? data = Connections.Editor(app) is { } e ? $"{Path.GetFileName(e.Command)} {Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(e.List)))}" : null;
+                log.Add($"{(data == wanted ? "ok" : "WRONG")}: {what}: {data ?? "not found"}");
+            }
+            void Make(string root, string version, string? command, string data)
+            {
+                string app = Path.Combine(root, version, "resources", "app");
+                Directory.CreateDirectory(app);
+                File.WriteAllText(Path.Combine(app, "product.json"), $$"""{"applicationName":"{{command ?? "none"}}","dataFolderName":"{{data}}"}""");
+                if (command is null) return;
+                Directory.CreateDirectory(Path.Combine(root, "bin"));
+                File.WriteAllText(Path.Combine(root, "bin", command + ".cmd"), "");
+            }
+            Check("nothing there", "antigravity", null);
+            Make(Path.Combine(programs, "Antigravity"), "", null, ".antigravity");
+            Check("only the agent app", "antigravity", null);
+            Make(Path.Combine(other, "AG"), "", "antigravity-ide", ".antigravity-ide");
+            Check("the IDE on another drive", "antigravity", "antigravity-ide.cmd .antigravity-ide", ("Antigravity", Path.Combine(programs, "Antigravity")), ("Antigravity IDE (User)", Path.Combine(other, "AG")));
+            Make(Path.Combine(programs, "Antigravity"), "", "antigravity", ".antigravity");
+            Check("the old editor", "antigravity", "antigravity.cmd .antigravity");
+            Make(Path.Combine(programs, "Antigravity IDE"), "", "antigravity-ide", ".antigravity-ide");
+            Check("the IDE next to the old editor", "antigravity", "antigravity-ide.cmd .antigravity-ide");
+            Check("no VS Code", "vscode", null, ("Antigravity IDE", Path.Combine(other, "AG")));
+            Make(Path.Combine(other, "Code"), "0123abcdef", "code", ".vscode");
+            Check("VS Code on another drive", "vscode", "code.cmd .vscode", ("Microsoft Visual Studio Code (User)", Path.Combine(other, "Code") + "\\"));
+            Check("VS Code with a version in its name", "vscode", "code.cmd .vscode", ("Microsoft Visual Studio Code 1.109.2", Path.Combine(other, "Code")));
+        }
+        finally { (Connections.ProgramFolders, Connections.Installed) = (folders, installed); }
+        return log;
     }
 
     /// <summary>Checks the real Windows connections. Nudges volume and brightness and puts them back. Logs no names.</summary>

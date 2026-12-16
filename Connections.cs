@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Microsoft.Win32;
 
 namespace Divi;
 
@@ -24,15 +25,22 @@ public static partial class Connections
 
     /// <summary>The user's folder. Tests point this at a copy.</summary>
     internal static string Home { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    private static readonly string Programs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs");
+    /// <summary>Where editors are usually installed. Tests point this at a copy.</summary>
+    internal static string[] ProgramFolders { get; set; } =
+    [
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"),
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+    ];
+    /// <summary>The names and folders of installed programs, as Windows lists them. Tests replace this.</summary>
+    internal static Func<IEnumerable<(string Name, string Folder)>> Installed { get; set; } = ReadInstalled;
 
     private static string Exe => Environment.ProcessPath!.Replace('\\', '/');
 
     public static Link State(string app) => app switch
     {
-        "claude" => Directory.Exists(Path.GetDirectoryName(ClaudeFile)) ? Safely(() => ClaudeCommands().Any()) : Link.NotInstalled,
-        "codex" => Directory.Exists(Path.GetDirectoryName(CodexFile)) ? CodexState() : Link.NotInstalled,
-        _ => File.Exists(Editor(app).Command) ? Safely(() => File.Exists(Editor(app).List) && File.ReadAllText(Editor(app).List).Contains($"\"{ExtensionId}\"")) : Link.NotInstalled,
+        "claude" => Directory.Exists(Path.GetDirectoryName(ClaudeFile)) || AgentPrograms.Claude() is not null ? Safely(() => ClaudeCommands().Any()) : Link.NotInstalled,
+        "codex" => Directory.Exists(Path.GetDirectoryName(CodexFile)) || AgentPrograms.Codex() is not null ? CodexState() : Link.NotInstalled,
+        _ => Editor(app) is { } editor ? Safely(() => File.Exists(editor.List) && File.ReadAllText(editor.List).Contains($"\"{ExtensionId}\"")) : Link.NotInstalled,
     };
 
     private static Link Safely(Func<bool> connected)
@@ -175,25 +183,83 @@ public static partial class Connections
         if (keepCopy && File.Exists(file)) File.Copy(file, file + Backup, overwrite: true);
         // Written next to it and swapped in, so the file is never half finished.
         string fresh = file + ".divi-new";
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!); // Installed, but never started yet.
         File.WriteAllText(fresh, text);
         File.Move(fresh, file, overwrite: true);
     }
 
     // ---- VS Code and Antigravity --------------------------------------------
 
-    private static (string Command, string List) Editor(string app) => app == "vscode"
-        ? (Path.Combine(Programs, "Microsoft VS Code", "bin", "code.cmd"), Path.Combine(Home, ".vscode", "extensions", "extensions.json"))
-        : (Path.Combine(Programs, "Antigravity", "bin", "antigravity.cmd"), Path.Combine(Home, ".antigravity", "extensions", "extensions.json"));
+    /// <summary>
+    /// The editor's command and its list of extensions, or null when it isn't there. Antigravity was split:
+    /// the editor is "Antigravity IDE" now, and "Antigravity" can be the old editor or an app without extensions.
+    /// </summary>
+    internal static (string Command, string List)? Editor(string app)
+    {
+        string[] names = app == "vscode" ? ["Microsoft VS Code", "Microsoft VS Code Insiders"] : ["Antigravity IDE", "Antigravity"];
+        string[] listed = app == "vscode" ? ["Microsoft Visual Studio Code", "Microsoft Visual Studio Code Insiders"] : names;
+        var installed = Installed().ToList();
+        for (int i = 0; i < names.Length; i++)
+        {
+            // Windows adds " (User)" or a version to the name.
+            var elsewhere = installed.Where(p => Regex.Replace(p.Name, @"( \(.*\)| v?[\d.]+)+$", "").Equals(listed[i], StringComparison.OrdinalIgnoreCase)).Select(p => p.Folder);
+            foreach (string folder in ProgramFolders.Select(p => Path.Combine(p, names[i])).Concat(elsewhere))
+                if (ReadEditor(folder) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>Every editor made from VS Code says in product.json what its command and its folder are called.</summary>
+    private static (string Command, string List)? ReadEditor(string folder)
+    {
+        try
+        {
+            if (!Directory.Exists(Path.Combine(folder, "bin"))) return null;
+            // VS Code itself keeps each version in a folder of its own.
+            var products = new DirectoryInfo(folder).EnumerateDirectories().Select(d => d.FullName).Prepend(folder)
+                .Select(d => new FileInfo(Path.Combine(d, "resources", "app", "product.json"))).Where(f => f.Exists).OrderByDescending(f => f.LastWriteTimeUtc);
+            foreach (var product in products)
+            {
+                var about = JsonNode.Parse(File.ReadAllText(product.FullName));
+                if ((string?)about?["applicationName"] is not { } name || (string?)about["dataFolderName"] is not { } data) continue;
+                string command = Path.Combine(folder, "bin", name + ".cmd");
+                if (File.Exists(command)) return (command, Path.Combine(Home, data, "extensions", "extensions.json"));
+            }
+        }
+        catch (Exception e) when (Expected(e) || e is ArgumentException) { /* Being updated, or not an editor. */ }
+        return null;
+    }
+
+    private static IEnumerable<(string Name, string Folder)> ReadInstalled()
+    {
+        var found = new List<(string, string)>();
+        foreach (var (hive, view) in new[] { (RegistryHive.CurrentUser, RegistryView.Default), (RegistryHive.LocalMachine, RegistryView.Registry64), (RegistryHive.LocalMachine, RegistryView.Registry32) })
+        {
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, view);
+                using var all = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
+                foreach (string key in all?.GetSubKeyNames() ?? [])
+                {
+                    using var one = all!.OpenSubKey(key);
+                    if (one?.GetValue("DisplayName") is string name && one.GetValue("InstallLocation") is string { Length: > 0 } folder) found.Add((name, folder.Trim('"')));
+                }
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { /* Not for us to read. */ }
+        }
+        return found;
+    }
 
     private static async Task<string?> SetEditor(string app, bool on)
     {
+        if (Editor(app) is not { } editor) return "The editor isn't there any more.";
         string file = Path.Combine(Path.GetTempPath(), $"divi-island-{Guid.NewGuid():N}.vsix");
         try
         {
             if (on) PackExtension(file);
             // Started through cmd with one more pair of quotes around it all, or a space in a folder's name breaks it.
             string what = on ? $"--install-extension \"{file}\" --force" : $"--uninstall-extension {ExtensionId}";
-            var start = new ProcessStartInfo("cmd.exe", $"/d /s /c \"\"{Editor(app).Command}\" {what}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            var start = new ProcessStartInfo("cmd.exe", $"/d /s /c \"\"{editor.Command}\" {what}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             using var run = Process.Start(start)!;
             _ = run.StandardOutput.ReadToEndAsync();
             _ = run.StandardError.ReadToEndAsync();

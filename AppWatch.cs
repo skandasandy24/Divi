@@ -35,7 +35,7 @@ public static class AppWatch
         ["zen"] = AppKind.Browser, ["comet"] = AppKind.Browser,
         ["vlc"] = AppKind.Show, ["mpv"] = AppKind.Show, ["mpc-hc64"] = AppKind.Show, ["PotPlayerMini64"] = AppKind.Show,
         ["wmplayer"] = AppKind.Show, ["Microsoft.Media.Player"] = AppKind.Show, ["Netflix"] = AppKind.Show,
-        ["Code"] = AppKind.Code, ["devenv"] = AppKind.Code, ["Cursor"] = AppKind.Code, ["Antigravity"] = AppKind.Code,
+        ["Code"] = AppKind.Code, ["devenv"] = AppKind.Code, ["Cursor"] = AppKind.Code, ["Antigravity"] = AppKind.Code, ["Antigravity IDE"] = AppKind.Code,
         ["Windsurf"] = AppKind.Code, ["WindowsTerminal"] = AppKind.Code,
         ["POWERPNT"] = AppKind.Presentation, ["Discord"] = AppKind.Other, ["obs64"] = AppKind.Other,
     };

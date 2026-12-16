@@ -29,7 +29,7 @@ public partial class MainWindow
     private readonly SystemInfo _system = new();
     private readonly DispatcherTimer _usageTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private readonly Usage _usage = new();
-    private bool _counting, _asking, _claudeUsage = true, _codexUsage = true;
+    private bool _counting, _asking, _askingCodex, _claudeUsage = true, _codexUsage = true;
 
     private Page _page;
     private bool _monthOpen;
@@ -661,18 +661,28 @@ public partial class MainWindow
 
     private async void UpdateUsage()
     {
-        if (IsDemo || _counting) return;
+        if ((IsDemo && !DemoOnline) || _counting) return;
         _counting = true;
         if (ClaudeShortNote.Text == "") ShowUsage(new(0, 0, [], null, []));
         UsageNumbers found;
         try { ShowUsage(found = await Task.Run(_usage.Read)); }
         finally { _counting = false; }
+        if (!_askingCodex && _codexUsage && CodexLimits.ShouldAsk) AskCodex();
         if (_asking || !_claudeUsage || !ClaudeLimits.ShouldAsk(found.ClaudeAt)) return;
 
         _asking = true;
         ClaudeNote.Text = "updating…";
         try { await ClaudeLimits.Ask(); }
         finally { _asking = false; }
+        if (_open && _page == Page.Usage) UpdateUsage();
+    }
+
+    private async void AskCodex()
+    {
+        _askingCodex = true;
+        CodexNote.Text = "updating…";
+        try { await CodexLimits.Ask(); }
+        finally { _askingCodex = false; }
         if (_open && _page == Page.Usage) UpdateUsage();
     }
 
@@ -701,16 +711,18 @@ public partial class MainWindow
 
     internal void ShowUsage(UsageNumbers usage)
     {
-        var old = DateTime.Now - usage.ClaudeAt;
-        // Claude Code gets new percentages only now and then, so it says how old they are.
+        // New percentages come only now and then, so it says how old they are.
         ClaudeNote.Text = usage.Claude.Count == 0 ? usage.FiveHours > 0 ? $"{Short(usage.FiveHours)} tokens" : ""
-            : _asking ? "updating…" : old is null || old < TimeSpan.FromMinutes(10) ? "" : old < TimeSpan.FromHours(1) ? $"{old.Value.TotalMinutes:F0} min ago" : old < TimeSpan.FromDays(1) ? $"{Math.Floor(old.Value.TotalHours)} h ago" : $"{Math.Floor(old.Value.TotalDays)} d ago";
+            : _asking ? "updating…" : Age(usage.ClaudeAt);
+        CodexNote.Text = _askingCodex ? "updating…" : usage.Codex.Count == 0 ? "" : Age(usage.CodexAt);
         ClaudeUsage.ToolTip = $"Claude tokens on this PC: {Short(usage.FiveHours)} in the last 5 hours, {Short(usage.SevenDays)} in the last 7 days";
         Set(ClaudeShort, ClaudeShortName, ClaudeShortNote, usage.Claude.FirstOrDefault(c => c.Minutes < 1440), "5 hours");
         Set(ClaudeLong, ClaudeLongName, ClaudeLongNote, usage.Claude.FirstOrDefault(c => c.Minutes >= 1440), "7 days");
         Set(CodexShort, CodexShortName, CodexShortNote, usage.Codex.ElementAtOrDefault(0), "5 hours");
         Set(CodexLong, CodexLongName, CodexLongNote, usage.Codex.ElementAtOrDefault(1), "7 days");
 
+        static string Age(DateTime? at) => (DateTime.Now - at) is not { } old || old < TimeSpan.FromMinutes(10) ? ""
+            : old < TimeSpan.FromHours(1) ? $"{old.TotalMinutes:F0} min ago" : old < TimeSpan.FromDays(1) ? $"{Math.Floor(old.TotalHours)} h ago" : $"{Math.Floor(old.TotalDays)} d ago";
         static string Short(long n) => n < 1000 ? n.ToString() : n < 999_500 ? $"{n / 1e3:F0}K" : $"{n / 1e6:F1}M";
 
         void Set(Gauge dial, TextBlock name, TextBlock note, AppLimit? limit, string usual)
