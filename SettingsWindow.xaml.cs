@@ -17,6 +17,7 @@ public partial class SettingsWindow : Window
 
     private static readonly string[] WhatsNew =
     [
+        "Lyrics in English letters that move with the song. Click the microphone on the music page.",
         "Game launchers no longer make the island leave, and an island that got stuck puts itself back",
         "New music page: a big cover, with its colours moving softly behind it",
         "Claude, Codex, VS Code and Discord messages glow in the app's colour",

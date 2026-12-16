@@ -16,7 +16,7 @@ internal static class DebugShots
 {
     public static bool Run(Application app, string[] args)
     {
-        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices") and var task, var folder]) return false;
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics") and var task, var folder]) return false;
         Directory.CreateDirectory(folder);
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -28,7 +28,7 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
     }
 
     private static async Task Draw(Application app, string folder)
@@ -182,6 +182,34 @@ internal static class DebugShots
         await Shot(island, folder, "4g-bright");
         island.Media.LoadDemo(null, "No Picture Shared", "Example App");
         await Shot(island, folder, "4h-no-art");
+
+        // Lyrics, with made-up lines.
+        LyricLine Sung(double at, string text) => new(TimeSpan.FromSeconds(at), text);
+        SongLyrics Example() => new(true, [Sung(0, ""), Sung(60, "The first line of an example"), Sung(70, "Here is the line before"), Sung(78, "This is the line you hear now"),
+            Sung(84, "Then comes a much longer line that does not fit and has to go on below"), Sung(90, "And a short one"), Sung(96, "One more line to read ahead"), Sung(102, "")]);
+        island.Media.LoadDemo(Cover());
+        island.DemoLyrics(null, ask: true);
+        await Shot(island, folder, "Y0-ask");
+        island.DemoLyrics(null);
+        await Shot(island, folder, "Y1-none");
+        island.Media.LoadDemo(Cover());
+        island.DemoLyrics(Example());
+        await Shot(island, folder, "Y2-now");
+        for (int i = 1; i <= 8; i++) await Shot(island, folder, $"Y3-glide-{i}", i == 1 ? 4300 : 70);
+        await Shot(island, folder, "Y4-long");
+        island.DemoLyrics(new(false, [.. Enumerable.Range(1, 12).Select(i => Sung(0, $"Example line {i} without a time"))]));
+        await Shot(island, folder, "Y5-plain");
+        settings.TextSize = Settings.MaxText;
+        island.Media.LoadDemo(Cover());
+        island.DemoLyrics(Example());
+        await Shot(island, folder, "Y6-big");
+        island.DemoLyrics(null, ask: true);
+        await Shot(island, folder, "Y6-big-ask");
+        settings.TextSize = 1;
+        island.DemoLyrics(null);
+        (settings.Lyrics, settings.LyricsShown) = (false, false);
+        island.Media.LoadDemo(Wide(), "Example Video With A Much Longer Title Than Fits", "Example Channel");
+        await Shot(island, folder, "Y7-off-wide");
         island.SetOpen(false);
 
         settings.Design = IslandDesign.Notch;
@@ -306,6 +334,100 @@ internal static class DebugShots
         File.WriteAllText(Path.Combine(folder, "done.txt"), "ok");
         island.Close();
         app.Shutdown();
+    }
+
+    /// <summary>Spelling of some words, and whether songs from a list (title, artist, seconds) are found. Never writes lyrics down.</summary>
+    private static async Task LyricsTest(Application app, string folder)
+    {
+        var log = new List<string>();
+        int wrong = 0;
+        foreach (var pair in File.ReadAllLines(Path.Combine(folder, "words.txt")).Where(l => l.Contains('=')).Select(l => l.Split('=')))
+        {
+            string got = Romanize.Line(pair[0].Trim()).ToLowerInvariant();
+            if (got == pair[1].Trim()) continue;
+            wrong++;
+            log.Add($"{pair[0].Trim()} gives {got}, not {pair[1].Trim()}");
+        }
+        log.Add($"words that differ: {wrong}");
+        var finder = new LyricsFinder();
+        foreach (var song in File.ReadAllLines(Path.Combine(folder, "songs.txt")).Where(l => l.Contains('|')).Select(l => l.Split('|')))
+        {
+            try
+            {
+                var began = System.Diagnostics.Stopwatch.StartNew();
+                var found = await finder.Find(song[0], song[1], TimeSpan.FromSeconds(double.Parse(song[2], System.Globalization.CultureInfo.InvariantCulture)));
+                string what = "none";
+                if (found is not null)
+                {
+                    string all = string.Join(' ', found.Lines.Select(l => l.Text));
+                    bool ordered = found.Lines.Zip(found.Lines.Skip(1)).All(p => p.First.At <= p.Second.At);
+                    what = $"{(found.Timed ? "timed" : "plain")}, {found.Lines.Count} lines, English letters {Romanize.EnglishPart(all):P0}, longest {found.Lines.Max(l => l.Text.Length)}, last at {found.Lines[^1].At.TotalSeconds:F0} s, in order {ordered}";
+                }
+                log.Add($"{song[0]}: {what}, {began.ElapsedMilliseconds} ms");
+            }
+            catch (Exception e) { log.Add($"{song[0]}: ERROR {e.GetType().Name}"); }
+        }
+        await LyricsClicks(app, log);
+        File.WriteAllLines(Path.Combine(folder, "lyrics.txt"), log);
+        app.Shutdown();
+    }
+
+    /// <summary>The way a user goes: the question, turning it on, a line, back, the next song. Each click has to land on what is really on top there.</summary>
+    private static async Task LyricsClicks(Application app, List<string> log)
+    {
+        var settings = new Settings();
+        var island = new MainWindow(settings) { IsDemo = true, DemoOnline = true };
+        app.MainWindow = island;
+        island.Show();
+        island.Media.LoadDemo(Cover(), "Kesariya", "Arijit Singh", 268);
+        island.SetOpen(true);
+        island.GoTo(MainWindow.Page.Now);
+        await Step("opened", 900);
+        TimeSpan? picked = null;
+        island.Words.Picked += at => picked = at;
+
+        Click(island.LyricsButton);
+        await Step("microphone", 500);
+        Click(Button("Not now"));
+        await Step("not now", 500);
+        Click(island.LyricsButton);
+        await Task.Delay(500);
+        Click(Button("Turn on"));
+        await Step("turned on", 4000);
+        log.Add($"  setting {settings.Lyrics}");
+        Click(island.Words);
+        await Step($"line clicked, at {picked?.TotalSeconds:F0} s (song at {island.Media.Position.TotalSeconds:F0} s)", 400);
+        Click(island.LyricsButton);
+        await Step("back to buttons", 500);
+        Click(island.PlayButton);
+        Click(island.LyricsButton);
+        await Step("lyrics again", 500);
+        island.Media.LoadDemo(Cover(), "Hukum", "Anirudh Ravichander", 208);
+        await Step("next song, at once", 300);
+        await Step("next song, later", 4000);
+        island.Media.LoadDemo(Cover(), "Example That Does Not Exist Zzq", "Nobody Zzq", 200);
+        await Step("unknown song", 5000);
+        island.GoTo(MainWindow.Page.Controls);
+        island.Media.LoadDemo(Cover(), "Kesariya", "Arijit Singh", 268);
+        await Step("other page", 500);
+        island.GoTo(MainWindow.Page.Now);
+        await Step("back on music", 2500);
+        settings.Lyrics = false;
+        await Step("turned off in settings", 1200);
+
+        async Task Step(string what, int wait) { await Task.Delay(wait); log.Add($"{what}: {island.LyricsNow}"); }
+
+        System.Windows.Controls.Button Button(string text) => ((System.Windows.Controls.StackPanel)island.LyricsAsk.Children[2]).Children.OfType<System.Windows.Controls.Button>().First(b => (string)b.Content == text);
+
+        void Click(FrameworkElement element)
+        {
+            var middle = element.TranslatePoint(new(element.ActualWidth / 2, element.ActualHeight / 2), island);
+            var hit = island.InputHitTest(middle) as DependencyObject;
+            while (hit is not null && hit != element) hit = VisualTreeHelper.GetParent(hit);
+            if (hit is null || !element.IsEnabled) { log.Add($"  ERROR: {element.Name} cannot be clicked"); return; }
+            if (element is ButtonBase) element.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            else if (element is LyricsView words) words.ClickAt(new(element.ActualWidth / 3, element.ActualHeight / 2));
+        }
     }
 
     /// <summary>What Windows says about Wi-Fi and Bluetooth here. Writes no names.</summary>

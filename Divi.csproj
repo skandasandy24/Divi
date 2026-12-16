@@ -12,7 +12,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Window.ThemeMode is still marked experimental. -->
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
-    <Version>0.10.2</Version>
+    <Version>0.11.0</Version>
     <ApplicationIcon>Assets\Divi.ico</ApplicationIcon>
   </PropertyGroup>
 

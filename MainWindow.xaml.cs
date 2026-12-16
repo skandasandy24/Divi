@@ -170,6 +170,7 @@ public partial class MainWindow : Window
         Resources["SongLine"] = 22 * text;
         Resources["SongLines"] = 44 * text + 1;
 
+        Words.TextScale = text;
         double song = 116 + 60 * extra, time = 14 + 18 * text;
         SongRow.Height = new GridLength(song);
         TimeRow.Height = new GridLength(time);
@@ -462,6 +463,7 @@ public partial class MainWindow : Window
             : IdleView);
         UpdateAway();
         UpdateBars();
+        UpdateLyrics();
     }
 
     private void Show(FrameworkElement view)

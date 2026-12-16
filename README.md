@@ -4,7 +4,7 @@ A Dynamic Island for Windows. A small pill at the top of the screen shows the ti
 
 ## What it does
 
-- Music: a big cover with its colours moving behind it, playback buttons and bars that follow the sound
+- Music: a big cover with its colours moving behind it, playback buttons, lyrics in English letters and bars that follow the sound
 - Calendar, and a timer you type like on a phone
 - Controls: the Wi-Fi network and Bluetooth device in use, second screen, microphone, dark mode and more. Volume and brightness sit beside the island
 - Processor, memory, storage and network at a glance
@@ -24,6 +24,6 @@ Click the pill to open it and use the arrows or scroll on it to switch pages. Th
 
 ## Privacy
 
-Divi has no account, no tracking and no server of its own. Settings stay in `%APPDATA%\Divi`. Integrations are off until you turn them on and never show what people or agents write. Only the Discord integration goes online, to ask Discord for permission.
+Divi has no account, no tracking and no server of its own. Settings stay in `%APPDATA%\Divi`. Integrations are off until you turn them on and never show what people or agents write. Two things go online, and both are off until you turn them on: Discord, to ask for permission, and lyrics, which are looked up on lrclib.net by song and artist.
 
 Uses Phosphor Icons, see `THIRD-PARTY.txt`.

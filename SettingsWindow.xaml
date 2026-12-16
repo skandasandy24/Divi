@@ -200,6 +200,7 @@
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Music}" Content="Music" Tag="Song, artwork and playback buttons" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SongPeek}" IsEnabled="{Binding Music}" Content="Show new songs" Tag="The small island opens for a moment when the song changes" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SoundBars}" IsEnabled="{Binding Music}" Content="Bars follow the sound" Tag="Measured on this PC only, never recorded. Off shows a calm wave." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Lyrics}" IsEnabled="{Binding Music}" Content="Lyrics" Tag="In English letters. Looked up on lrclib.net, which sees the song and artist." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Calendar}" Content="Calendar" Tag="Days you can scroll through" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Timer}" Content="Timer" Tag="Countdown with pause and cancel" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" IsEnabled="{Binding Timer}" Content="Timer sound" Tag="A soft chime when the time is up" />

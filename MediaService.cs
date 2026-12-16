@@ -184,11 +184,11 @@ public sealed class MediaService(Dispatcher ui)
     }
 
     /// <summary>Example data for screenshots, so real listening is never captured.</summary>
-    public void LoadDemo(BitmapSource? art, string title = "Example Song", string artist = "Example Artist")
+    public void LoadDemo(BitmapSource? art, string title = "Example Song", string artist = "Example Artist", double seconds = 204)
     {
         Track = new Track(title, artist, art);
         IsPlaying = true;
-        Duration = TimeSpan.FromSeconds(204);
+        Duration = TimeSpan.FromSeconds(seconds);
         _position = TimeSpan.FromSeconds(78);
         _positionAt = DateTimeOffset.Now;
         Changed?.Invoke();

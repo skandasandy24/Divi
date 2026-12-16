@@ -45,6 +45,10 @@ public sealed class Settings : INotifyPropertyChanged
     public bool Music { get; set => Set(ref field, value); } = true;
     public bool SongPeek { get; set => Set(ref field, value); } = true;
     public bool SoundBars { get; set => Set(ref field, value); } = true;
+    /// <summary>Look songs up on lrclib.net. Off until the user agrees, because it goes online.</summary>
+    public bool Lyrics { get; set => Set(ref field, value); }
+    /// <summary>Whether the music page shows lyrics or buttons, as it was left.</summary>
+    public bool LyricsShown { get; set => Set(ref field, value); }
     public bool Calendar { get; set => Set(ref field, value); } = true;
     public bool Timer { get; set => Set(ref field, value); } = true;
     public bool TimerSound { get; set => Set(ref field, value); } = true;

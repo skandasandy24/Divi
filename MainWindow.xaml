@@ -20,6 +20,7 @@
 
         <!-- Icon button. Hovering lights up the icon with a soft glow. -->
         <Style x:Key="IconButton" TargetType="ButtonBase">
+            <Setter Property="Padding" Value="0" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Foreground" Value="#E0FFFFFF" />
             <Setter Property="Background" Value="Transparent" />
@@ -34,7 +35,7 @@
                                     CornerRadius="{Binding ActualHeight, RelativeSource={RelativeSource Self}, Converter={x:Static local:RoundEnds.Converter}}" />
                             <Ellipse x:Name="Light" Fill="{StaticResource Glow}" Opacity="0" IsHitTestVisible="False"
                                      Width="{TemplateBinding Height}" Height="{TemplateBinding Height}" />
-                            <ContentPresenter x:Name="Face" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ContentPresenter x:Name="Face" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -235,16 +236,38 @@
                             <RowDefinition x:Name="SongRow" />
                             <RowDefinition x:Name="TimeRow" />
                         </Grid.RowDefinitions>
+                        <Grid x:Name="SongSide">
                         <Image x:Name="SongGhost" Stretch="Fill" IsHitTestVisible="False" Opacity="0" />
                         <DockPanel x:Name="SongPanel">
                             <Border x:Name="PlayerArt" VerticalAlignment="Center" CornerRadius="15" Margin="0,0,18,0" />
-                            <StackPanel VerticalAlignment="Top">
+                            <StackPanel VerticalAlignment="Top" Margin="0,0,40,0">
                                 <TextBlock x:Name="TitleText" FontSize="{DynamicResource SongFont}" FontWeight="Bold" TextTrimming="CharacterEllipsis"
                                            TextWrapping="Wrap" MaxHeight="{DynamicResource SongLines}" LineHeight="{DynamicResource SongLine}" LineStackingStrategy="BlockLineHeight" />
                                 <TextBlock x:Name="ArtistText" FontSize="{DynamicResource BodyFont}" Foreground="#C8FFFFFF"
                                            TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
                             </StackPanel>
                         </DockPanel>
+                        <StackPanel x:Name="PlayerButtons" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+                            <Button x:Name="BackButton" Style="{StaticResource PlayerButton}" Content="{local:IconOf skip-back, Size=17}" ToolTip="Previous" Click="Previous_Click" />
+                            <Button x:Name="PlayButton" Style="{StaticResource PlayerButton}" Width="46" Height="46" Margin="9,0" Background="White" Foreground="Black"
+                                    Content="{local:IconOf play, Size=21}" ToolTip="Play or pause" Click="PlayPause_Click" />
+                            <Button x:Name="NextButton" Style="{StaticResource PlayerButton}" Content="{local:IconOf skip-forward, Size=17}" ToolTip="Next" Click="Next_Click" />
+                        </StackPanel>
+                        </Grid>
+
+                        <!-- Lyrics take the place of all of that -->
+                        <local:LyricsView x:Name="Words" Margin="2,-4,44,-4" Visibility="Hidden" IsHitTestVisible="False" Opacity="0" />
+                        <StackPanel x:Name="LyricsAsk" Margin="2,0,44,0" VerticalAlignment="Center" Visibility="Hidden" IsHitTestVisible="False" Opacity="0">
+                            <TextBlock Text="Show lyrics?" FontSize="{DynamicResource SongFont}" FontWeight="Bold" />
+                            <TextBlock Text="Divi looks them up on lrclib.net, a free lyrics site. It sees the song and artist."
+                                       FontSize="{DynamicResource TimeFont}" Foreground="#C8FFFFFF" TextWrapping="Wrap" Margin="0,2,0,9" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource TextButton}" Padding="16,0" Background="White" Foreground="Black" Content="Turn on" Click="LyricsYes_Click" />
+                                <Button Style="{StaticResource TextButton}" Padding="16,0" Margin="8,0,0,0" Content="Not now" Click="LyricsNo_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                        <Button x:Name="LyricsButton" Style="{StaticResource PlayerButton}" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                ToolTipService.ShowOnDisabled="True" Click="Lyrics_Click" />
 
                         <Grid x:Name="Timeline" Grid.Row="1" VerticalAlignment="Bottom">
                             <Grid.ColumnDefinitions>
@@ -262,13 +285,6 @@
                                         HorizontalAlignment="Left" Width="0" />
                             </Grid>
                         </Grid>
-
-                        <StackPanel x:Name="PlayerButtons" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom">
-                            <Button x:Name="BackButton" Style="{StaticResource PlayerButton}" Content="{local:IconOf skip-back, Size=17}" ToolTip="Previous" Click="Previous_Click" />
-                            <Button x:Name="PlayButton" Style="{StaticResource PlayerButton}" Width="46" Height="46" Margin="9,0" Background="White" Foreground="Black"
-                                    Content="{local:IconOf play, Size=21}" ToolTip="Play or pause" Click="PlayPause_Click" />
-                            <Button x:Name="NextButton" Style="{StaticResource PlayerButton}" Content="{local:IconOf skip-forward, Size=17}" ToolTip="Next" Click="Next_Click" />
-                        </StackPanel>
                     </Grid>
                 </Grid>
 

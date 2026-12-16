@@ -57,6 +57,7 @@ public partial class MainWindow
         Ribbon.Changed += ShowDay;
         ShowDay();
         SetTile(LockButton, "lock-key", "Lock the PC", "", false, true);
+        BuildLyrics();
         _linkTimer.Tick += (_, _) => UpdateControls();
         _volumeLevel.Moved += Audio.SetVolume;
         _volumeLevel.IconClicked += Audio.ToggleMute;
