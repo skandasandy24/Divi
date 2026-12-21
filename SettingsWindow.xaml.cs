@@ -15,8 +15,22 @@ public partial class SettingsWindow : Window
         ("Thread", "A fine line along the roof that opens when you click it. It also shows song and timer progress."),
     ];
 
+    private static readonly (string Name, string Note)[] LookInfo =
+    [
+        ("Glass", "One floating bar of frosted glass, with the wallpaper showing through."),
+        ("Trio", "Three black islands: apps, music, and the time."),
+        ("Facet", "Rises from the bottom edge with cut corners, like the Facet island."),
+        ("Notch", "Curved shoulders flow out of the bottom edge, with the time big in the middle."),
+    ];
+
     private static readonly string[] WhatsNew =
     [
+        "Island: opens on hover if you like (quick, normal or slow), and can be always present. Click the song cover on the taskbar for the music page.",
+        "Taskbar: use only the taskbar by switching the island off, and choose whether the media player, time and date show. The hidden icons open right above the arrow, with no flash.",
+        "Taskbar: the battery right of the sound, in five styles to choose from under Taskbar",
+        "Taskbar: a full width bar from edge to edge, opaque, translucent or transparent. Softer glow, and Wi-Fi and sound light up on their own.",
+        "Taskbar: the arrow opens hidden icons without the Windows taskbar, right-click menus stay open, apps rise under the mouse and can be dragged to a new place. New: auto-hide, show desktop corner, names, size, seconds and more.",
+        "Divi's own taskbar, in four looks: Glass, Trio, Facet and Notch. Switch it on under Taskbar.",
         "The glow of a message reaches the edges of every island design",
         "A step by step guide to connect Discord, under Integrations. Your Application ID stays hidden.",
         "Claude's limits are asked for when you open the usage page, so they are up to date",
@@ -72,9 +86,17 @@ public partial class SettingsWindow : Window
 
         foreach (var design in Enum.GetValues<IslandDesign>()) Designs.Items.Add(DesignCard(design));
         Designs.SelectedIndex = (int)settings.Design;
+        foreach (var look in Enum.GetValues<TaskbarLook>()) Looks.Items.Add(LookCard(look));
+        Looks.SelectedIndex = (int)settings.TaskbarLook;
         BesideChoice.IsChecked = !settings.SlidersAtEdges;
         Clock12Choice.IsChecked = !settings.Clock24;
         GoneChoice.IsChecked = !settings.HidePeek;
+        MiddleChoice.IsChecked = !settings.TaskbarLeft;
+        NoNamesChoice.IsChecked = !settings.TaskbarNames;
+        (settings.TaskbarSize switch { TaskbarSize.Small => SmallChoice, TaskbarSize.Large => LargeChoice, _ => NormalChoice }).IsChecked = true;
+        (settings.HoverWait switch { HoverWait.Quick => QuickChoice, HoverWait.Slow => SlowChoice, _ => NormalHoverChoice }).IsChecked = true;
+        (settings.TaskbarBackground switch { TaskbarBackground.Opaque => OpaqueChoice, TaskbarBackground.Transparent => TransparentChoice, _ => TranslucentChoice }).IsChecked = true;
+        AddBatteryChoices(settings.TaskbarBatteryStyle);
         settings.PropertyChanged += OnSetting;
         StartupBox.IsChecked = QuickControls.StartWithWindows;
         ShowLinks();
@@ -108,6 +130,84 @@ public partial class SettingsWindow : Window
             Margin = new Thickness(8, 10, 8, 9),
             Children = { screen, new TextBlock { Text = DesignInfo[(int)design].Name, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) } },
         };
+    }
+
+    /// <summary>A little screen with the taskbar drawn at its bottom edge.</summary>
+    private static UIElement LookCard(TaskbarLook look)
+    {
+        const double width = 122, height = 62, tall = 13;
+        double top = (look is TaskbarLook.Facet or TaskbarLook.Notch ? height : height - 5) - tall;
+        Rect[] boxes = look == TaskbarLook.Trio ? [new(12, top, 48, tall), new(63, top, 21, tall), new(87, top, 23, tall)] : [new(18, top, 86, tall)];
+        var bar = new GeometryGroup { FillRule = FillRule.Nonzero };
+        foreach (var box in boxes) bar.Children.Add(Segment.Outline(Segment.DesignOf(look), box));
+        var dots = new GeometryGroup();
+        for (int i = 0; i < 4; i++) dots.Children.Add(new EllipseGeometry(new Point(boxes[0].X + 10 + i * 9, top + tall / 2), 2.4, 2.4));
+
+        bool glass = look == TaskbarLook.Glass;
+        var screen = new Grid
+        {
+            Width = width, Height = height, ClipToBounds = true,
+            Background = new LinearGradientBrush(Color.FromRgb(0x6F, 0xA8, 0xCF), Color.FromRgb(0x3F, 0x66, 0x8F), 90),
+            Clip = new RectangleGeometry(new Rect(0, 0, width, height), 7, 7),
+            Children =
+            {
+                new System.Windows.Shapes.Path
+                {
+                    Data = bar, StrokeThickness = 0.8,
+                    Fill = glass ? new SolidColorBrush(Color.FromArgb(0x50, 0, 0x10, 0x18)) : Brushes.Black,
+                    Stroke = glass ? new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)) : null,
+                },
+                new System.Windows.Shapes.Path { Data = dots, Fill = Brushes.White },
+            },
+        };
+        return new StackPanel
+        {
+            Margin = new Thickness(8, 10, 8, 9),
+            Children = { screen, new TextBlock { Text = LookInfo[(int)look].Name, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) } },
+        };
+    }
+
+    private void Hover_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_ready) _settings.HoverWait = sender == QuickChoice ? HoverWait.Quick : sender == SlowChoice ? HoverWait.Slow : HoverWait.Normal;
+    }
+
+    private void Size_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_ready) _settings.TaskbarSize = sender == SmallChoice ? TaskbarSize.Small : sender == LargeChoice ? TaskbarSize.Large : TaskbarSize.Normal;
+    }
+
+    private static readonly (BatteryStyle Style, string Name)[] BatteryNames =
+    [
+        (BatteryStyle.Outside, "Number outside"),
+        (BatteryStyle.Inside, "Number inside"),
+        (BatteryStyle.Ring, "Colour ring"),
+        (BatteryStyle.RingNumber, "Ring with number"),
+        (BatteryStyle.Pill, "Pill"),
+    ];
+
+    /// <summary>One choice per style, each with the style itself drawn at 76%.</summary>
+    private void AddBatteryChoices(BatteryStyle chosen)
+    {
+        foreach (var (style, name) in BatteryNames)
+        {
+            var preview = new BarBattery(style);
+            preview.Show(76, false);
+            var face = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Border { Width = 70, Child = preview, Height = 30 }, new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center } } };
+            var choice = new RadioButton { Content = face, GroupName = "BatteryStyle", IsChecked = style == chosen, Tag = style, VerticalContentAlignment = VerticalAlignment.Center };
+            choice.Checked += (_, _) => { if (_ready) _settings.TaskbarBatteryStyle = style; };
+            BatteryChoices.Children.Add(choice);
+        }
+    }
+
+    private void Background_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_ready) _settings.TaskbarBackground = sender == OpaqueChoice ? TaskbarBackground.Opaque : sender == TransparentChoice ? TaskbarBackground.Transparent : TaskbarBackground.Translucent;
+    }
+
+    private void Look_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_ready && Looks.SelectedIndex >= 0) _settings.TaskbarLook = (TaskbarLook)Looks.SelectedIndex;
     }
 
     // ---- Integrations -------------------------------------------------------
@@ -170,6 +270,7 @@ public partial class SettingsWindow : Window
 
     private void ShowNotes()
     {
+        LookNote.Text = LookInfo[(int)_settings.TaskbarLook].Note;
         DesignNote.Text = DesignInfo[(int)_settings.Design].Note;
         RestNote.Text = _settings.SlidersAtEdges
             ? "When the mouse rests against the middle of the left or right screen edge."

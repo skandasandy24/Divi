@@ -4,13 +4,19 @@ namespace Divi;
 
 public partial class App : Application
 {
+#if DEBUG
+    internal const string InstanceName = @"Local\Divi.Debug"; // So tests can run next to the installed Divi.
+#else
+    internal const string InstanceName = @"Local\Divi.SingleInstance";
+#endif
+
     private Mutex? _single;
     private EventWaitHandle? _openSettings;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (AppEvents.Forward(e.Args))
+        if (RealTaskbar.Guard(e.Args) || AppEvents.Forward(e.Args))
         {
             Environment.Exit(0);
             return;
@@ -20,7 +26,7 @@ public partial class App : Application
 #endif
 
         bool signIn = e.Args is [QuickControls.StartArgument, ..];
-        _single = new Mutex(true, @"Local\Divi.SingleInstance", out bool first);
+        _single = new Mutex(true, InstanceName, out bool first);
         _openSettings = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Divi.OpenSettings");
         if (!first)
         {
@@ -34,6 +40,8 @@ public partial class App : Application
         for (int i = 0; signIn && i < 100 && Native.GetShellWindow() == 0; i++) Thread.Sleep(200);
 
         var settings = Settings.Load();
+        if (!settings.Taskbar) RealTaskbar.Restore(); // Left hidden by a crash.
+        Exit += (_, _) => RealTaskbar.Restore();
         var window = new MainWindow(settings);
         MainWindow = window;
         window.Show();

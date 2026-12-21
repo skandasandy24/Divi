@@ -30,8 +30,10 @@ public partial class MainWindow
     /// <summary>Four times a second: has an app taken over the screen, or given it back?</summary>
     private void WatchApps()
     {
-        if (!IsLoaded || IsDemo) return;
-        bool hide = _settings.HideInFullscreen;
+        if (!IsLoaded || IsDemo || IslandOff) return;
+        bool hide = _settings.HideInFullscreen && !_settings.IslandAlways;
+        // Always present: above fullscreen apps too. Games that take the screen for themselves can still cover it.
+        if (_settings.IslandAlways && _fullApp is not null && IsVisible) Native.PutOnTop(new WindowInteropHelper(this).Handle);
         var now = hide || _settings.Greetings ? AppWatch.Find(_fullApp, hide && _settings.HideWindowedGames) : null;
         bool game = now?.Kind == AppKind.Game;
         // A starting game often closes one window and opens another. It's still the same game.

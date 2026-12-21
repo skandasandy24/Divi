@@ -1,0 +1,487 @@
+using System.ComponentModel;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using Windows.Networking.Connectivity;
+
+namespace Divi;
+
+/// <summary>
+/// Divi's own taskbar, on the main screen: its window, its place and the Windows taskbar it stands in for.
+/// What is on it is in TaskbarWindow.Content.cs.
+/// </summary>
+public sealed partial class TaskbarWindow : Window
+{
+    private const double Gap = 14, Headroom = 30;
+
+    private readonly Settings _settings;
+    private readonly MediaService _media;
+    private readonly AudioService _audio;
+    private readonly Action _openSettings;
+    private readonly bool _demo;
+
+    private readonly Grid _stage = new();
+    private readonly TranslateTransform _shift = new();
+    /// <summary>0 = in place, 1 = below the screen.</summary>
+    private readonly Spring _slide = new(1, 0.32, 0.08);
+    private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(60) };
+
+    private GlassPane? _glass;
+    private IntPtr _handle;
+    private FullApp? _full;
+    private uint _shellMessage, _restartMessage, _barMessage;
+    private bool _registered, _sliding, _closing, _opening;
+    private long _ticks, _leftAt;
+    private double _scale = 1, _fit = 1;
+    private TimeSpan _lastFrame;
+
+    /// <param name="demo">Only draws. Leaves the Windows taskbar and the real apps alone.</param>
+    public TaskbarWindow(Settings settings, MediaService media, AudioService audio, Action openSettings, bool demo = false)
+    {
+        (_settings, _media, _audio, _openSettings, _demo) = (settings, media, audio, openSettings, demo);
+        Title = "Divi taskbar";
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        AllowsTransparency = true;
+        Background = null;
+        Foreground = Brushes.White;
+        Topmost = true;
+        ShowInTaskbar = ShowActivated = false;
+        UseLayoutRounding = true;
+        FontFamily = new("Segoe UI Variable Text, Segoe UI");
+        Content = _stage;
+        _stage.RenderTransform = _shift;
+
+        _watch.Tick += (_, _) => Watch();
+        _soon.Tick += (_, _) => { _soon.Stop(); ReadApps(); };
+        _stage.LayoutUpdated += (_, _) => { Fit(); PlaceGlass(); };
+        _stage.MouseRightButtonUp += (_, _) => BarMenu();
+        _settings.PropertyChanged += OnSetting;
+        _media.Changed += ShowSong;
+        _audio.VolumeChanged += ShowSound;
+        SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
+        SystemEvents.PowerModeChanged += OnPowerChanged;
+        NetworkInformation.NetworkStatusChanged += OnNetworkChanged;
+
+        SourceInitialized += (_, _) => Begin();
+        Closed += (_, _) => End();
+        Build();
+        Place();
+    }
+
+    // ---- Beginning and end --------------------------------------------------
+
+    private void Begin()
+    {
+        _handle = new WindowInteropHelper(this).Handle;
+        Native.MakeOverlay(this);
+        if (_demo) { SlideTo(0, now: true); return; }
+
+        HwndSource.FromHwnd(_handle)!.AddHook(OnMessage);
+        _shellMessage = RegisterWindowMessage("SHELLHOOK");
+        _restartMessage = RegisterWindowMessage("TaskbarCreated");
+        _barMessage = RegisterWindowMessage("DiviBar");
+        RegisterShellHookWindow(_handle);
+
+        _settings.TaskbarPins ??= OpenApps.WindowsPins();
+        RealTaskbar.Hide();
+        Reserve();
+        ReadApps();
+        ShowNetwork();
+        _watch.Interval = TimeSpan.FromMilliseconds(_settings.TaskbarAutoHide ? 80 : 250);
+        _watch.Start();
+        SlideTo(0);
+    }
+
+    private void End()
+    {
+        _closing = true;
+        _watch.Stop();
+        _soon.Stop();
+        CompositionTarget.Rendering -= OnFrame;
+        _settings.PropertyChanged -= OnSetting;
+        _media.Changed -= ShowSong;
+        _audio.VolumeChanged -= ShowSound;
+        SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
+        SystemEvents.PowerModeChanged -= OnPowerChanged;
+        NetworkInformation.NetworkStatusChanged -= OnNetworkChanged;
+        _glass?.Dispose();
+        _glass = null;
+        if (_demo) return;
+        DeregisterShellHookWindow(_handle);
+        Release();
+        RealTaskbar.Restore();
+    }
+
+    private void OnSetting(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(Settings.TaskbarLook) or nameof(Settings.Outline) or nameof(Settings.OutlineWidth) or nameof(Settings.Transparency)
+                or nameof(Settings.TaskbarLeft) or nameof(Settings.TaskbarShowDesktop) or nameof(Settings.TaskbarSize)
+                or nameof(Settings.TaskbarFull) or nameof(Settings.TaskbarBackground):
+                Build();
+                Place();
+                if (_demo) break;
+                Reserve();
+                ReadApps();
+                ShowNetwork();
+                break;
+            case nameof(Settings.Clock24) or nameof(Settings.TaskbarSeconds): ShowTime(); break;
+            case nameof(Settings.TaskbarTime) or nameof(Settings.TaskbarDate): ShowTime(); ShowSong(); break;
+            case nameof(Settings.TaskbarBattery) or nameof(Settings.TaskbarBatteryStyle): ShowBattery(); break;
+            case nameof(Settings.Music) or nameof(Settings.TaskbarMusic): ShowSong(); break;
+            case nameof(Settings.TaskbarPins) or nameof(Settings.TaskbarFlash): ReadApps(); break;
+            case nameof(Settings.TaskbarNames): _namesFit = true; ShowNames(); break;
+            case nameof(Settings.TaskbarAutoHide):
+                if (_demo) break;
+                Reserve();
+                _watch.Interval = TimeSpan.FromMilliseconds(_settings.TaskbarAutoHide ? 80 : 250);
+                break;
+        }
+    }
+
+    private void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        if (_closing) return;
+        Place();
+        if (!_demo) Reserve();
+    });
+
+    private void OnNetworkChanged(object sender) => Dispatcher.BeginInvoke(ShowNetwork);
+
+    /// <summary>Plugged in or out, or the level changed: Windows says so here.</summary>
+    private void OnPowerChanged(object? sender, PowerModeChangedEventArgs e) => Dispatcher.BeginInvoke(ShowBattery);
+
+    // ---- Place on the screen ------------------------------------------------
+
+    private bool Full => _settings.TaskbarFull;
+    private bool Attached => Full || _settings.TaskbarLook is TaskbarLook.Facet or TaskbarLook.Notch;
+    private double Body => Full ? 58 : _settings.TaskbarLook switch { TaskbarLook.Facet => 68, TaskbarLook.Notch => 66, _ => 64 };
+    /// <summary>Whether Windows blurs what is behind the bar.</summary>
+    private bool Blurred => Full ? _settings.TaskbarBackground == TaskbarBackground.Translucent : _settings.TaskbarLook == TaskbarLook.Glass;
+    private double Hidden => (Body + Gap + 8) * _scale;
+
+    private void Place()
+    {
+        // The looks were drawn on a 1920 wide screen. Smaller ones get a bar in proportion.
+        _scale = Math.Clamp(SystemParameters.PrimaryScreenWidth / 1920, 0.75, 1) * _settings.TaskbarSize switch { TaskbarSize.Small => 0.86, TaskbarSize.Large => 1.14, _ => 1 };
+        ApplyScale();
+        Width = SystemParameters.PrimaryScreenWidth;
+        Height = Math.Ceiling((Body + Gap + Headroom) * _scale);
+        Left = 0;
+        Top = SystemParameters.PrimaryScreenHeight - Height;
+        _shift.Y = _slide.Value * Hidden;
+    }
+
+    private void ApplyScale() => _stage.LayoutTransform = new ScaleTransform(_scale * _fit, _scale * _fit);
+
+    /// <summary>With very many apps, everything gets a little smaller instead of running off the screen.</summary>
+    private void Fit()
+    {
+        double needed = _bar.Children.Cast<UIElement>().Sum(c => c.DesiredSize.Width) * _scale;
+        double room = SystemParameters.PrimaryScreenWidth - 48;
+        if (needed > room && _settings.TaskbarNames && _namesFit)
+        {
+            _namesFit = false; // Names go first, before anything gets smaller.
+            ShowNames();
+            return;
+        }
+        double fit = needed > 0 ? Math.Min(1, room / needed) : 1;
+        if (Math.Abs(fit - _fit) < 0.004) return;
+        _fit = fit;
+        ApplyScale();
+    }
+
+    private void PlaceGlass()
+    {
+        if (_glass is null || _handle == IntPtr.Zero || _bar.Children.Count == 0 || !_bar.IsDescendantOf(this)) return;
+        if (_slide.Value > 0.98) { _glass.Hide(); return; }
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var body = (FrameworkElement)_bar.Children[0];
+        var box = body.TransformToAncestor(this).TransformBounds(new(0, 0, body.ActualWidth, body.ActualHeight));
+        box.Scale(dpi.DpiScaleX, dpi.DpiScaleY);
+        _glass.Place(_handle, new((int)(Left * dpi.DpiScaleX), (int)(Top * dpi.DpiScaleY), (int)(Width * dpi.DpiScaleX), (int)(Height * dpi.DpiScaleY)), box, square: Full);
+    }
+
+    private void SlideTo(double target, bool now = false)
+    {
+        _slide.Target = target;
+        if (now || !SystemParameters.ClientAreaAnimation)
+        {
+            _slide.Snap();
+            _shift.Y = _slide.Value * Hidden;
+            PlaceGlass();
+        }
+        else if (!_sliding && _slide.Value != target)
+        {
+            _sliding = true;
+            _lastFrame = TimeSpan.Zero;
+            CompositionTarget.Rendering += OnFrame;
+        }
+    }
+
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        if (now == _lastFrame) return;
+        _slide.Advance(_lastFrame == TimeSpan.Zero ? 1.0 / 60 : Math.Min((now - _lastFrame).TotalSeconds, 0.05), 0.002);
+        _lastFrame = now;
+        _shift.Y = _slide.Value * Hidden;
+        PlaceGlass();
+        if (_slide.Value != _slide.Target) return;
+        CompositionTarget.Rendering -= OnFrame;
+        _sliding = false;
+    }
+
+    /// <summary>Asks Windows to keep maximized windows clear of the bar.</summary>
+    private void Reserve()
+    {
+        if (_settings.TaskbarAutoHide) { Release(); return; } // Windows get the whole screen, and the bar comes over them.
+        var data = new RealTaskbar.BarData { Size = Marshal.SizeOf<RealTaskbar.BarData>(), Window = _handle, Message = _barMessage, Edge = 3 };
+        if (!_registered) _registered = RealTaskbar.SHAppBarMessage(0, ref data) != IntPtr.Zero;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        int bottom = (int)Math.Round(SystemParameters.PrimaryScreenHeight * dpi.DpiScaleY);
+        int tall = (int)Math.Ceiling((Attached ? Body : Body + Gap * 1.6) * _scale * dpi.DpiScaleY);
+        (data.Left, data.Right, data.Bottom, data.Top) = (0, (int)Math.Round(SystemParameters.PrimaryScreenWidth * dpi.DpiScaleX), bottom, bottom - tall);
+        RealTaskbar.SHAppBarMessage(3, ref data);
+    }
+
+    private void Release()
+    {
+        if (!_registered) return;
+        var data = new RealTaskbar.BarData { Size = Marshal.SizeOf<RealTaskbar.BarData>(), Window = _handle };
+        RealTaskbar.SHAppBarMessage(1, ref data);
+        _registered = false;
+    }
+
+    // ---- Windows around it --------------------------------------------------
+
+    private IntPtr OnMessage(IntPtr window, int message, IntPtr w, IntPtr l, ref bool handled)
+    {
+        if (message == _shellMessage)
+        {
+            if ((int)w == 0x8006) _calling.Add(l); // The app wants attention.
+            if (!_soon.IsEnabled) _soon.Start();
+        }
+        else if (message == _restartMessage)
+        {
+            // Explorer came back, with its taskbar and without knowing about this one.
+            _registered = false;
+            RealTaskbar.Hide();
+            Reserve();
+        }
+        return IntPtr.Zero;
+    }
+
+    private void Watch()
+    {
+        ShowTime();
+        if (Environment.TickCount64 - _batteryReadAt > 30_000) ShowBattery();
+        RealTaskbar.KeepHidden();
+        _full = AppWatch.Find(_full, false);
+        SlideTo(_full is null && Wanted() ? 0 : 1);
+        if (++_ticks % (_settings.TaskbarAutoHide ? 12 : 4) == 0) ReadApps(); // In case Windows kept something to itself.
+    }
+
+    /// <summary>With auto-hide, the bar is there while the mouse is at the bottom edge or on the bar, or something of it is open.</summary>
+    private bool Wanted()
+    {
+        if (!_settings.TaskbarAutoHide) return true;
+        bool shown = _slide.Target == 0;
+        bool needed = _dragging is not null || _menu?.IsOpen == true || _opening || IsPanel(Native.GetForegroundWindow());
+        if (Native.GetCursorPos(out var at))
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            double bottom = SystemParameters.PrimaryScreenHeight * dpi.DpiScaleY, right = SystemParameters.PrimaryScreenWidth * dpi.DpiScaleX;
+            bool onScreen = at.X >= 0 && at.X < right;
+            needed |= onScreen && at.Y >= bottom - 2; // The edge.
+            needed |= shown && onScreen && at.Y >= bottom - (Body + Gap) * _scale * dpi.DpiScaleY && _stage.IsMouseOver; // On the bar.
+        }
+        long now = Environment.TickCount64;
+        if (needed) { _leftAt = 0; return true; }
+        if (!shown) return false;
+        if (_leftAt == 0) _leftAt = now;
+        return now - _leftAt < 700; // A moment before it goes, in case the mouse comes back.
+    }
+
+    /// <summary>The parts of Windows that the bar's buttons open.</summary>
+    private static bool IsPanel(IntPtr window) => AppWatch.ClassOf(window) is "ControlCenterWindow" or "Windows.UI.Core.CoreWindow" or "TopLevelWindowForOverflowXamlIsland" or "Shell_TrayWnd" or "#32768";
+
+    /// <summary>
+    /// The hidden icons of other programs, in Windows' own little window, without its taskbar.
+    /// Win+B puts the focus on the taskbar's arrow even while it is hidden; that arrow is then pressed.
+    /// </summary>
+    internal async void HiddenIcons()
+    {
+        if (_opening) return;
+        _opening = true;
+        try
+        {
+            if (IsOverflow(Native.GetForegroundWindow())) { Keys(Escape); return; } // A second click closes it.
+            // Windows keeps the little window hidden between uses. It goes to its place before it shows,
+            // and is put back the moment Windows moves it, so it never flashes at Windows' own spot.
+            var overflow = FindWindow("TopLevelWindowForOverflowXamlIsland", null);
+            if (overflow != IntPtr.Zero)
+            {
+                // See-through until it stands in its place: Windows shows it at its own spot first.
+                SetWindowLong(overflow, -20, GetWindowLong(overflow, -20) | 0x80000);
+                SetLayeredWindowAttributes(overflow, 0, 0, 2);
+                _unseen = overflow;
+                PlaceOverflow(overflow);
+            }
+            WatchOverflow(overflow);
+            Keys(WinKey, B);
+            await Task.Delay(220);
+            bool opened = await Task.Run(() =>
+            {
+                try
+                {
+                    var focus = AutomationElement.FocusedElement;
+                    // Only the arrow, never another icon in its place. Its name is all that tells them apart.
+                    if (focus is null || !focus.Current.Name.Contains("hidden", StringComparison.OrdinalIgnoreCase) || !focus.Current.ClassName.StartsWith("SystemTray.")) return false;
+                    if (!focus.TryGetCurrentPattern(InvokePattern.Pattern, out var press)) return false;
+                    ((InvokePattern)press).Invoke();
+                    return true;
+                }
+                catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or COMException) { return false; }
+            });
+            if (!opened) { Keys(Escape); return; }
+            for (int i = 0; i < 12; i++)
+            {
+                await Task.Delay(40);
+                if (IsOverflow(Native.GetForegroundWindow())) { PlaceOverflow(Native.GetForegroundWindow()); break; }
+            }
+        }
+        finally
+        {
+            _opening = false;
+            // Whatever happened, it gets its shape back: never an invisible window that holds the focus.
+            if (_overflow != IntPtr.Zero && IsWindowVisible(_overflow)) PlaceOverflow(_overflow);
+            Reveal();
+            // Its own moves are over once it has shown; the hook goes a little later.
+            _ = Task.Delay(600).ContinueWith(_ => Dispatcher.BeginInvoke(StopWatchingOverflow));
+        }
+
+        static bool IsOverflow(IntPtr window) => AppWatch.ClassOf(window) == "TopLevelWindowForOverflowXamlIsland";
+    }
+
+    /// <summary>Windows puts the little window where its own arrow would be. It goes right above Divi's arrow instead.</summary>
+    private void PlaceOverflow(IntPtr window)
+    {
+        if (OverflowSpot(window) is not var (x, y, box)) return;
+        if (box.Left == x && box.Top == y) return;
+        SetWindowPos(window, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010); // Size and order stay, no focus change.
+    }
+
+    private bool InPlace(IntPtr window) => OverflowSpot(window) is var (x, y, box) && box.Left == x && box.Top == y;
+
+    private (int X, int Y, Box Now)? OverflowSpot(IntPtr window)
+    {
+        if (_caret is null || !_caret.IsVisible || !GetWindowRect(window, out var box)) return null;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var top = _caret.PointToScreen(new(_caret.ActualWidth / 2, 0));
+        var body = (FrameworkElement)_bar.Children[^1];
+        double barTop = body.PointToScreen(new(0, 0)).Y;
+        int width = box.Right - box.Left, height = box.Bottom - box.Top;
+        int x = (int)Math.Clamp(top.X - width / 2.0, 8, SystemParameters.PrimaryScreenWidth * dpi.DpiScaleX - width - 8);
+        int y = (int)(barTop - height - 10 * dpi.DpiScaleY);
+        return (x, y, box);
+    }
+
+    private IntPtr _overflowHook, _overflow;
+    private WinEventProc? _overflowMoved; // Kept alive while Windows can call it.
+
+    private void WatchOverflow(IntPtr overflow)
+    {
+        StopWatchingOverflow();
+        _overflow = overflow;
+        GetWindowThreadProcessId(FindWindow("Shell_TrayWnd", null), out uint explorer);
+        _overflowMoved = (_, _, window, thing, _, _, _) =>
+        {
+            if (thing != 0 || AppWatch.ClassOf(window) != "TopLevelWindowForOverflowXamlIsland") return;
+            _overflow = window;
+            PlaceOverflow(window);
+            if (IsWindowVisible(window) && InPlace(window)) Reveal();
+#if DEBUG
+            OverflowMoves++;
+#endif
+        };
+        // Shown (0x8002) to moved (0x800B), only Explorer's windows, called on this thread without injecting anything.
+        _overflowHook = SetWinEventHook(0x8002, 0x800B, IntPtr.Zero, _overflowMoved, explorer, 0, 0x0000 | 0x0002);
+    }
+
+    private IntPtr _unseen;
+
+    /// <summary>
+    /// Fully seen again. The see-through style stays at full strength: taking it away while the window is open
+    /// makes Windows close it, and Windows makes the window anew when Explorer restarts anyway.
+    /// </summary>
+    private void Reveal()
+    {
+        if (_unseen == IntPtr.Zero) return;
+        SetLayeredWindowAttributes(_unseen, 0, 255, 2);
+        _unseen = IntPtr.Zero;
+    }
+
+    private void StopWatchingOverflow()
+    {
+        Reveal();
+        if (_opening || _overflowHook == IntPtr.Zero) return;
+        UnhookWinEvent(_overflowHook);
+        _overflowHook = IntPtr.Zero;
+        _overflowMoved = null;
+    }
+
+#if DEBUG
+    internal int OverflowMoves;
+#endif
+
+    private delegate void WinEventProc(IntPtr hook, uint happened, IntPtr window, int thing, int child, uint thread, uint time);
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, WinEventProc proc, uint process, uint thread, uint flags);
+    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
+    [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr window, int index, int value);
+    [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr window, uint key, byte alpha, uint flags);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string name, string? title);
+
+    /// <summary>What a click on the cover does: the island's music page.</summary>
+    internal Action? OpenMusic { get; set; }
+
+    private const byte WinKey = 0x5B, B = 0x42, Escape = 0x1B;
+
+    private static void Keys(params byte[] keys)
+    {
+        foreach (byte key in keys) keybd_event(key, 0, 0, 0);
+        foreach (byte key in keys.Reverse()) keybd_event(key, 0, 2, 0);
+    }
+
+#if DEBUG
+    /// <summary>The real glass, also in a test that otherwise only draws.</summary>
+    internal void UseGlass() { _glass ??= GlassPane.Create(); PlaceGlass(); }
+
+    /// <summary>A made-up battery for test pictures.</summary>
+    internal void DemoBattery(int percent, bool pluggedIn) { _demoBattery = (percent, pluggedIn); ShowBattery(); }
+
+    internal string StateNow => $"slide {_slide.Value:F2}>{_slide.Target:F0}, scale {_scale:F2}, fit {_fit:F2}, apps {_buttons.Count}, on bar {_apps.Children.Count}, glass {_glass is not null}, reserved {_registered}, full {_full?.Kind}, names {_namesFit}, width {_bar.ActualWidth:F0}";
+#endif
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern uint RegisterWindowMessage(string name);
+    [DllImport("user32.dll")] private static extern bool RegisterShellHookWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool DeregisterShellHookWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, nuint more);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Box box);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)] private struct Box { public int Left, Top, Right, Bottom; }
+}

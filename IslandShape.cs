@@ -74,4 +74,12 @@ public sealed class Shell : FrameworkElement
         using var dc = _body.RenderOpen();
         dc.DrawGeometry(fill, outline, shape);
     }
+
+    /// <summary>The shape, and a line of its own on top, such as along one edge only.</summary>
+    public void Draw(Geometry shape, Brush fill, Pen? outline, Geometry? line, Pen? linePen)
+    {
+        using var dc = _body.RenderOpen();
+        dc.DrawGeometry(fill, outline, shape);
+        if (line is not null && linePen is not null) dc.DrawGeometry(null, linePen, line);
+    }
 }

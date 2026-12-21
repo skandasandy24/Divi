@@ -106,7 +106,7 @@ public static class AppWatch
         return false;
     }
 
-    private static string Called(string path, string exe)
+    internal static string Called(string path, string exe)
     {
         try { if (Short(FileVersionInfo.GetVersionInfo(path).FileDescription) is { } name) return name; }
         catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
@@ -126,27 +126,27 @@ public static class AppWatch
 
     private static bool OnMainScreen(IntPtr window) => MonitorFromWindow(window, 2) == MonitorFromPoint(0, 1);
 
-    private static bool OwnedByDivi(IntPtr window)
+    internal static bool OwnedByDivi(IntPtr window)
     {
         GetWindowThreadProcessId(window, out uint pid);
         return pid == Environment.ProcessId;
     }
 
-    private static string ClassOf(IntPtr window)
+    internal static string ClassOf(IntPtr window)
     {
         var text = new StringBuilder(128);
         GetClassName(window, text, text.Capacity);
         return text.ToString();
     }
 
-    private static string TitleOf(IntPtr window)
+    internal static string TitleOf(IntPtr window)
     {
         var text = new StringBuilder(256);
         GetWindowText(window, text, text.Capacity);
         return text.ToString();
     }
 
-    private static string PathOf(uint pid)
+    internal static string PathOf(uint pid)
     {
         // The smallest right there is. It also works for games with anti-cheat.
         var process = OpenProcess(0x1000, false, pid);

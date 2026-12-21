@@ -39,6 +39,7 @@ internal static class Native
 
     /// <summary>The window that can be seen and clicked at this place.</summary>
     public static IntPtr WindowAt(int x, int y) => WindowFromPoint((long)y << 32 | (uint)x);
+    public static IntPtr RootAt(int x, int y) => GetAncestor(WindowAt(x, y), 2);
     /// <summary>Always on top, like the island itself.</summary>
     public static bool IsOnTop(IntPtr handle) => (GetWindowLong(GetAncestor(handle, 2), ExStyle) & 8) != 0;
     /// <summary>Whether the second window lies over the first. If it does not and still shows, the first is not being drawn.</summary>

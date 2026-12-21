@@ -7,6 +7,12 @@ using System.Text.Json.Serialization;
 namespace Divi;
 
 public enum IslandDesign { Floating, Notch, Facet, Thread }
+public enum TaskbarLook { Glass, Trio, Facet, Notch }
+public enum TaskbarSize { Small, Normal, Large }
+
+/// <summary>How long the mouse rests on the island before it opens by itself.</summary>
+public enum HoverWait { Quick, Normal, Slow }
+public enum TaskbarBackground { Opaque, Translucent, Transparent }
 
 /// <summary>
 /// User choices, kept in %APPDATA%\Divi\settings.json. Every value limits itself to its
@@ -74,8 +80,45 @@ public sealed class Settings : INotifyPropertyChanged
     /// <summary>At the left and right screen edges instead of beside the island.</summary>
     public bool SlidersAtEdges { get; set => Set(ref field, value); }
 
+    // Taskbar
+    /// <summary>Divi's own taskbar instead of the one from Windows.</summary>
+    public bool Taskbar { get; set => Set(ref field, value); }
+    /// <summary>The island at the top. It is only ever off while Divi's taskbar is on, so Divi never disappears.</summary>
+    public bool Island { get; set => Set(ref field, value); } = true;
+    public TaskbarLook TaskbarLook { get; set => Set(ref field, Enum.IsDefined(value) ? value : default); }
+    /// <summary>Pinned apps in order, see <see cref="BarApp"/>. Null until they are taken over from Windows.</summary>
+    public List<string>? TaskbarPins { get; set => Set(ref field, value); }
+    /// <summary>Apps at the left instead of in the middle.</summary>
+    public bool TaskbarLeft { get; set => Set(ref field, value); }
+    /// <summary>The bar slides away and comes back when the mouse touches the bottom of the screen.</summary>
+    public bool TaskbarAutoHide { get; set => Set(ref field, value); }
+    /// <summary>A click in the far right corner of the screen puts every window away.</summary>
+    public bool TaskbarShowDesktop { get; set => Set(ref field, value); } = true;
+    /// <summary>An orange mark under an app that wants attention.</summary>
+    public bool TaskbarFlash { get; set => Set(ref field, value); } = true;
+    public bool TaskbarMusic { get; set => Set(ref field, value); } = true;
+    public bool TaskbarSeconds { get; set => Set(ref field, value); }
+    /// <summary>The time and the date on the bar. With both off the clock goes away.</summary>
+    public bool TaskbarTime { get; set => Set(ref field, value); } = true;
+    public bool TaskbarDate { get; set => Set(ref field, value); } = true;
+    /// <summary>Names next to open apps, while there is room for them.</summary>
+    public bool TaskbarNames { get; set => Set(ref field, value); }
+    public TaskbarSize TaskbarSize { get; set => Set(ref field, Enum.IsDefined(value) ? value : TaskbarSize.Normal); } = TaskbarSize.Normal;
+    /// <summary>One flat strip from the left edge of the screen to the right, like the Windows taskbar.</summary>
+    public bool TaskbarFull { get; set => Set(ref field, value); }
+    /// <summary>The battery right of the sound. Only on a PC that has one.</summary>
+    public bool TaskbarBattery { get; set => Set(ref field, value); } = true;
+    public BatteryStyle TaskbarBatteryStyle { get; set => Set(ref field, Enum.IsDefined(value) ? value : BatteryStyle.Outside); } = BatteryStyle.Outside;
+    /// <summary>What the full-width strip is made of.</summary>
+    public TaskbarBackground TaskbarBackground { get; set => Set(ref field, Enum.IsDefined(value) ? value : TaskbarBackground.Translucent); } = TaskbarBackground.Translucent;
+
     // General
     public bool AutoHide { get; set => Set(ref field, value); }
+    /// <summary>The island never goes away: no auto-hide, and it stays during games and fullscreen apps.</summary>
+    public bool IslandAlways { get; set => Set(ref field, value); }
+    /// <summary>Resting the mouse on the island opens it, without a click.</summary>
+    public bool OpenOnHover { get; set => Set(ref field, value); }
+    public HoverWait HoverWait { get; set => Set(ref field, Enum.IsDefined(value) ? value : HoverWait.Normal); } = HoverWait.Normal;
     /// <summary>While hidden, a thin edge of the island stays in view.</summary>
     public bool HidePeek { get; set => Set(ref field, value); }
     /// <summary>Leave while a game fills the screen. Other fullscreen apps keep the island.</summary>

@@ -17,7 +17,7 @@ internal static class DebugShots
 {
     public static bool Run(Application app, string[] args)
     {
-        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics") and var task, var folder]) return false;
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret") and var task, var folder, ..]) return false;
         Directory.CreateDirectory(folder);
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -29,7 +29,7 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
     }
 
     private static async Task Draw(Application app, string folder)
@@ -407,7 +407,25 @@ internal static class DebugShots
         {
             app2.Nav.SelectedIndex = i;
             await Shot(app2, folder, $"9-app-{i}");
+            if (app2.Pages.Children[i] is FrameworkElement page && page.ActualHeight > app2.Scroller.ViewportHeight)
+            {
+                app2.Scroller.ScrollToBottom();
+                await Shot(app2, folder, $"9-app-{i}-end");
+            }
         }
+        // The size choice is a group of three, kept in code.
+        app2.Nav.SelectedIndex = 4;
+        app2.LargeChoice.IsChecked = true;
+        string sizes = $"large {fresh.TaskbarSize}";
+        app2.SmallChoice.IsChecked = true;
+        sizes += $", small {fresh.TaskbarSize}";
+        app2.NormalChoice.IsChecked = true;
+        File.WriteAllText(Path.Combine(folder, "sizes.txt"), sizes + $", normal {fresh.TaskbarSize}");
+        app2.BatteryChoices.BringIntoView();
+        await Shot(app2, folder, "9-battery");
+        ((RadioButton)app2.BatteryChoices.Children[4]).IsChecked = true;
+        File.WriteAllText(Path.Combine(folder, "battery.txt"), $"picked pill: {fresh.TaskbarBatteryStyle}");
+        ((RadioButton)app2.BatteryChoices.Children[1]).IsChecked = true;
         await SettingsTest(app2, island, fresh, folder);
         app2.PillSlider.Value = 9;
         app2.TextSlider.Value = 0;

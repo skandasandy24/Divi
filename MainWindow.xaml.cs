@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _mouse = new() { Interval = TimeSpan.FromMilliseconds(25) };
     private readonly DispatcherTimer _collapse = new() { Interval = TimeSpan.FromMilliseconds(160) };
     private readonly DispatcherTimer _alertOver = new();
+    private readonly DispatcherTimer _hoverOpen = new();
     private readonly DispatcherTimer _peekOver = new() { Interval = TimeSpan.FromSeconds(2.8) };
     private readonly DispatcherTimer _save = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
@@ -90,6 +91,11 @@ public partial class MainWindow : Window
         };
         _alertOver.Tick += (_, _) => { _alertOver.Stop(); _alert = null; Refresh(); };
         _peekOver.Tick += (_, _) => { _peekOver.Stop(); _peek = false; Refresh(); };
+        _hoverOpen.Tick += (_, _) =>
+        {
+            _hoverOpen.Stop();
+            if (Pill.IsMouseOver && !_open && _view != AlertView) SetOpen(true);
+        };
         _save.Tick += (_, _) => { _save.Stop(); _settings.Save(); };
         Media.Changed += Refresh;
         _settings.PropertyChanged += OnSetting;
@@ -103,6 +109,7 @@ public partial class MainWindow : Window
         {
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
             if (_save.IsEnabled) _settings.Save();
+            CloseTaskbar();
             _brightnessLevel.Close();
             _volumeLevel.Close();
             _settingsWindow?.Close();
@@ -123,6 +130,8 @@ public partial class MainWindow : Window
         try { Audio.Start(); }
         catch (Exception) { /* No audio on this PC. */ }
         UpdateLevels();
+        UpdateTaskbar();
+        UpdateIsland();
         _ = FindRadios();
         await Brightness.StartAsync();
         UpdateLevels();
@@ -145,6 +154,8 @@ public partial class MainWindow : Window
     {
         ApplySettings();
         if (IsDemo) return;
+        if (e.PropertyName == nameof(Settings.Taskbar)) UpdateTaskbar();
+        if (e.PropertyName is nameof(Settings.Taskbar) or nameof(Settings.Island)) UpdateIsland();
         if (e.PropertyName == nameof(Settings.SlidersAtEdges))
         {
             // Show the new place right away.
@@ -280,10 +291,17 @@ public partial class MainWindow : Window
     private void Pill_MouseEnter(object sender, MouseEventArgs e)
     {
         _collapse.Stop();
+        _shownFor = null; // The mouse came: from here on it closes as usual when the mouse leaves.
         SetHover(true);
+        // Opening on hover is the user's choice. Messages still wait for a click, as that click does something.
+        if (_settings.OpenOnHover && !_open && !_scene && _view != AlertView && !IsDemo)
+        {
+            _hoverOpen.Interval = TimeSpan.FromMilliseconds(_settings.HoverWait switch { HoverWait.Quick => 150, HoverWait.Slow => 600, _ => 300 });
+            _hoverOpen.Start();
+        }
     }
 
-    /// <summary>Only a click opens the island. Clicks on buttons never get this far.</summary>
+    /// <summary>A click opens the island, or resting on it when that is switched on. Clicks on buttons never get this far.</summary>
     private void Pill_Click(object sender, MouseButtonEventArgs e)
     {
         if (_view == AlertView && _alert?.Click is { } click)
@@ -306,6 +324,7 @@ public partial class MainWindow : Window
 
     private void Pill_MouseLeave(object sender, MouseEventArgs e)
     {
+        _hoverOpen.Stop();
         SetHover(false);
         if (Pill.ContextMenu is not { IsOpen: true }) _collapse.Start();
     }
@@ -329,6 +348,7 @@ public partial class MainWindow : Window
         Pill.Cursor = open ? null : Cursors.Hand;
         if (open) PageOpened(); else PageClosed();
         Refresh();
+        if (!open) GiveBack();
     }
 
     internal void KeepOpen(bool keep)
@@ -357,6 +377,7 @@ public partial class MainWindow : Window
 
     internal void ShowAlert(UIElement icon, string title, string text, Color color, double seconds = 3.5, Action? click = null, bool glow = false)
     {
+        if (IslandOff) return; // Nowhere to show it.
         _alert = new(icon, title, text, color, click, glow);
         _alertOver.Stop();
         _alertOver.Interval = TimeSpan.FromSeconds(seconds);
@@ -414,7 +435,7 @@ public partial class MainWindow : Window
     internal void UpdateAway()
     {
         if (_scene) return;
-        _away = _settings.AutoHide && !_open && _alert is null && _view != PeekView && Environment.TickCount64 - _leftTopAt > 200;
+        _away = AutoHiding && !_open && _alert is null && _view != PeekView && Environment.TickCount64 - _leftTopAt > 200;
         double target = _away ? -(_shapes[_view!].Height + IslandShape.TopGap(_settings.Design) + (_settings.HidePeek ? -HiddenEdge : 6)) : 0;
         if (_slide.Target == target) return;
         _slide.Target = target;

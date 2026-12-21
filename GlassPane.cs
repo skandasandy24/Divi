@@ -1,0 +1,91 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Windows;
+using Windows.System;
+using Windows.UI.Composition;
+using Windows.UI.Composition.Desktop;
+using WinRT;
+
+namespace Divi;
+
+/// <summary>
+/// Real frosted glass for the Glass taskbar. WPF cannot blur what is behind a window, so this is a
+/// separate window right below the bar, where Windows itself draws the blur.
+/// </summary>
+internal sealed class GlassPane : IDisposable
+{
+    private static object? _queue; // Windows' compositor needs one per thread, for as long as the thread lives.
+
+    private readonly IntPtr _window;
+    private readonly Compositor _compositor;
+    private readonly DesktopWindowTarget _target;
+    private readonly SpriteVisual _glass;
+    private readonly CompositionRoundedRectangleGeometry _shape;
+
+    private GlassPane()
+    {
+        if (_queue is null)
+        {
+            CreateDispatcherQueueController(new() { Size = 12, Thread = 2 }, out IntPtr queue);
+            _queue = DispatcherQueueController.FromAbi(queue);
+        }
+        // Click-through, never active, not in Alt+Tab, and without a surface of its own.
+        _window = CreateWindowEx(0x00200000 | 0x08000000 | 0x80 | 0x20 | 0x8, "Static", "Divi glass", 0x80000000, 0, 0, 1, 1, 0, 0, 0, 0);
+        if (_window == IntPtr.Zero) throw new COMException("No window for the glass");
+        int on = 1;
+        DwmSetWindowAttribute(_window, 17, ref on, 4);
+
+        _compositor = new Compositor();
+        var desktop = (IDesktop)Marshal.GetObjectForIUnknown(((IWinRTObject)_compositor).NativeObject.ThisPtr);
+        desktop.CreateDesktopWindowTarget(_window, false, out IntPtr target);
+        _target = DesktopWindowTarget.FromAbi(target);
+
+        _glass = _compositor.CreateSpriteVisual();
+        _glass.Brush = _compositor.CreateHostBackdropBrush();
+        _shape = _compositor.CreateRoundedRectangleGeometry();
+        _glass.Clip = _compositor.CreateGeometricClip(_shape);
+        _target.Root = _glass;
+    }
+
+    /// <summary>Null on a Windows that cannot do this. The bar is then only tinted.</summary>
+    public static GlassPane? Create()
+    {
+        try { return new(); }
+        catch (Exception) { return null; }
+    }
+
+    /// <param name="area">The whole bar window, in screen pixels.</param>
+    /// <param name="bar">The bar inside it, also in pixels.</param>
+    /// <param name="square">Square corners, for a strip from edge to edge.</param>
+    public void Place(IntPtr below, Int32Rect area, Rect bar, bool square = false)
+    {
+        SetWindowPos(_window, below, area.X, area.Y, area.Width, area.Height, 0x0010 | 0x0040);
+        _glass.Size = new(area.Width, area.Height);
+        // A hair smaller, so the line around the bar covers its edge.
+        _shape.Offset = new((float)bar.X + 0.5f, (float)bar.Y + 0.5f);
+        _shape.Size = new(Math.Max(0, (float)bar.Width - 1), Math.Max(0, (float)bar.Height - 1));
+        _shape.CornerRadius = new(square ? 0 : (float)bar.Height / 2);
+    }
+
+    public void Hide() => ShowWindow(_window, 0);
+
+    public void Dispose()
+    {
+        _target.Dispose();
+        _compositor.Dispose();
+        DestroyWindow(_window);
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct QueueOptions { public int Size, Thread, Apartment; }
+
+    [ComImport, Guid("29E691FA-4567-4DCA-B319-D0F207EB6807"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IDesktop { void CreateDesktopWindowTarget(IntPtr window, bool onTop, out IntPtr target); }
+
+    [DllImport("CoreMessaging.dll", PreserveSig = false)] private static extern void CreateDispatcherQueueController(QueueOptions options, out IntPtr queue);
+    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr window, int which, ref int value, int size);
+    [DllImport("user32.dll", EntryPoint = "CreateWindowExW", CharSet = CharSet.Unicode)]
+    private static extern IntPtr CreateWindowEx(uint more, string type, string title, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr program, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
+    [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr window);
+}

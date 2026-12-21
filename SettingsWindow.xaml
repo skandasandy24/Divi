@@ -130,6 +130,7 @@
                 <ListBoxItem Content="Features" Tag="{local:IconOf squares-four, Size=18}" />
                 <ListBoxItem Content="Integrations" Tag="{local:IconOf plugs-connected, Size=18}" />
                 <ListBoxItem Content="Side sliders" Tag="{local:IconOf sliders-horizontal, Size=18}" />
+                <ListBoxItem Content="Taskbar" Tag="{local:IconOf monitor, Size=18}" />
                 <ListBoxItem Content="Behaviour" Tag="{local:IconOf gear, Size=18}" />
                 <ListBoxItem Content="Updates" Tag="{local:IconOf arrows-clockwise, Size=18}" />
                 <ListBox.ItemContainerStyle>
@@ -406,18 +407,105 @@
                 </StackPanel>
 
                 <StackPanel Visibility="Collapsed">
-                    <TextBlock Style="{StaticResource Heading}" Text="Behaviour" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoHide}" Content="Auto-hide" Tag="The island slides away and comes back when the mouse touches the top middle of the screen. Alerts and new songs still appear." />
-                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
-                        <StackPanel IsEnabled="{Binding AutoHide}">
-                            <TextBlock Text="While hidden" Margin="0,0,0,4" />
-                            <RadioButton x:Name="GoneChoice" Content="Disappear completely" />
-                            <RadioButton IsChecked="{Binding HidePeek}" Content="Peek slightly, a thin edge stays in view" />
+                    <TextBlock Style="{StaticResource Heading}" Text="Taskbar" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Taskbar}" Content="Divi taskbar" Tag="Takes the place of the Windows taskbar, which comes back when you switch this off or quit Divi" />
+                    <CheckBox x:Name="IslandSwitch" Style="{StaticResource Switch}" IsChecked="{Binding Island}" IsEnabled="{Binding Taskbar}" Content="Show the island" Tag="Switch off to use only the taskbar. The island's alerts and greetings don't show then. Needs the Divi taskbar on." />
+                    <TextBlock Style="{StaticResource Group}" Text="Look" />
+                    <ListBox x:Name="Looks" Background="Transparent" BorderThickness="0" SelectionChanged="Look_Changed" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ItemContainerStyle="{Binding ItemContainerStyle, ElementName=Designs}" ItemsPanel="{Binding ItemsPanel, ElementName=Designs}" />
+                    <TextBlock x:Name="LookNote" Style="{StaticResource Note}" Margin="2,10,0,0" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarFull}" Content="Full width" Tag="One flat bar from the left edge of the screen to the right, like the Windows taskbar" Margin="0,10,0,0" />
+                    <Border Style="{StaticResource CardBox}" Margin="0,6,0,0" IsEnabled="{Binding TaskbarFull}">
+                        <StackPanel>
+                            <TextBlock Text="Full width background" Margin="0,0,0,4" />
+                            <RadioButton x:Name="OpaqueChoice" Content="Opaque, solid dark" Checked="Background_Checked" />
+                            <RadioButton x:Name="TranslucentChoice" Content="Translucent, frosted glass" Checked="Background_Checked" />
+                            <RadioButton x:Name="TransparentChoice" Content="Transparent, only the icons" Checked="Background_Checked" />
                         </StackPanel>
                     </Border>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideInFullscreen}" Content="Hide during games" Tag="Fullscreen and borderless. Videos, browsers and other apps keep the island." />
+                    <TextBlock Style="{StaticResource Group}" Text="On the bar" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarMusic}" Content="Media player" Tag="The cover and a pause button while something plays" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarTime}" Content="Time" Tag="The time at the right of the bar" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarSeconds}" IsEnabled="{Binding TaskbarTime}" Content="Seconds on the clock" Tag="The time with seconds, like 10:59:22" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarDate}" Content="Date" Tag="The date under the time" />
+                    <TextBlock Style="{StaticResource Group}" Text="Behaviour" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarAutoHide}" Content="Auto-hide" Tag="The bar slides away and comes back when the mouse touches the bottom of the screen. Windows then get the whole screen." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarShowDesktop}" Content="Show desktop corner" Tag="Click the far right corner of the screen to put every window away. Click it again to bring them back." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarFlash}" Content="Flash apps that need attention" Tag="An orange mark under the app" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarBattery}" Content="Battery" Tag="Right of the sound, on a PC with a battery. Green while charging, red at 20% or less." />
+                    <Border Style="{StaticResource CardBox}" Margin="0,6,0,6" IsEnabled="{Binding TaskbarBattery}">
+                        <StackPanel x:Name="BatteryChoices">
+                            <TextBlock Text="Battery style" Margin="0,0,0,4" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}" Margin="0,6,0,6">
+                        <StackPanel>
+                            <TextBlock Text="Where the apps sit" Margin="0,0,0,4" />
+                            <RadioButton x:Name="MiddleChoice" Content="In the middle" />
+                            <RadioButton IsChecked="{Binding TaskbarLeft}" Content="At the left" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
+                        <StackPanel>
+                            <TextBlock Text="App names" Margin="0,0,0,4" />
+                            <RadioButton x:Name="NoNamesChoice" Content="Never, icons only" />
+                            <RadioButton IsChecked="{Binding TaskbarNames}" Content="Next to open apps, when there is room" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Text="Size" Margin="0,0,0,4" />
+                            <RadioButton x:Name="SmallChoice" Content="Small" Checked="Size_Checked" />
+                            <RadioButton x:Name="NormalChoice" Content="Normal" Checked="Size_Checked" />
+                            <RadioButton x:Name="LargeChoice" Content="Large" Checked="Size_Checked" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Group}" Text="Good to know" />
+                    <Border Style="{StaticResource CardBox}">
+                        <TextBlock Style="{StaticResource Note}">
+                            <Run Text="Drag an app sideways to move it. An app that is only open gets pinned where you drop it." /><LineBreak />
+                            <Run Text="Right-click an app to pin, move or close it. Right-click the bar itself for Divi's settings." /><LineBreak />
+                            <Run Text="The small arrow opens the hidden icons of other programs." /><LineBreak />
+                            <Run Text="Click the song cover to open the music page in the island." /><LineBreak />
+                            <Run Text="The bar is on the main screen, and leaves while an app fills the whole screen." />
+                        </TextBlock>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Heading}" Text="Behaviour" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OpenOnHover}" Content="Open on hover" Tag="Rest the mouse on the island and it opens, without a click" />
+                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6" IsEnabled="{Binding OpenOnHover}">
+                        <StackPanel>
+                            <TextBlock Text="How long to rest" Margin="0,0,0,4" />
+                            <RadioButton x:Name="QuickChoice" Content="Quick, 0.15 seconds" Checked="Hover_Checked" />
+                            <RadioButton x:Name="NormalHoverChoice" Content="Normal, 0.3 seconds" Checked="Hover_Checked" />
+                            <RadioButton x:Name="SlowChoice" Content="Slow, 0.6 seconds" Checked="Hover_Checked" />
+                        </StackPanel>
+                    </Border>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IslandAlways}" Content="Island always present" Tag="The island never goes away: no auto-hide, and it stays during games and fullscreen apps" />
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IslandAlways}" Value="True">
+                                        <Setter Property="IsEnabled" Value="False" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoHide}" Content="Auto-hide" Tag="The island slides away and comes back when the mouse touches the top middle of the screen. Alerts and new songs still appear." />
+                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
+                            <StackPanel IsEnabled="{Binding AutoHide}">
+                                <TextBlock Text="While hidden" Margin="0,0,0,4" />
+                                <RadioButton x:Name="GoneChoice" Content="Disappear completely" />
+                                <RadioButton IsChecked="{Binding HidePeek}" Content="Peek slightly, a thin edge stays in view" />
+                            </StackPanel>
+                        </Border>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideInFullscreen}" Content="Hide during games" Tag="Fullscreen and borderless. Videos, browsers and other apps keep the island." />
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideWindowedGames}" IsEnabled="{Binding HideInFullscreen}" Content="Hide for games in a window too" Tag="Only for games that Windows or your game launcher knows" />
+                    </StackPanel>
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Greetings}" Content="Say something for fullscreen apps" Tag="The island pops off the roof with a few words, and welcomes you back after a game. Stays quiet for presentations." />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideWindowedGames}" IsEnabled="{Binding HideInFullscreen}" Content="Hide for games in a window too" Tag="Only for games that Windows or your game launcher knows" />
                     <CheckBox x:Name="StartupBox" Style="{StaticResource Switch}" Content="Start with Windows" Tag="Opens Divi when you sign in" Click="Startup_Click" />
                 </StackPanel>
 

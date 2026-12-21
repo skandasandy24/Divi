@@ -18,7 +18,7 @@ public partial class MainWindow
 
     private void Repair()
     {
-        if (!IsLoaded || _gone) { _sceneSince = _missingSince = 0; return; }
+        if (!IsLoaded || _gone || IslandOff) { _sceneSince = _missingSince = 0; return; }
         long now = Environment.TickCount64;
         if (now - _repairedAt < 5000) return;
 
@@ -26,7 +26,7 @@ public partial class MainWindow
         else if (_sceneSince == 0) _sceneSince = now;
 
         // Called for, but not to be seen on the screen.
-        bool wanted = !_scene && !_away && (_open || _alert is not null || !_settings.AutoHide || now - _leftTopAt < 100);
+        bool wanted = !_scene && !_away && (_open || _alert is not null || !AutoHiding || now - _leftTopAt < 100);
         if (!wanted || OnScreen()) _missingSince = 0;
         else if (_missingSince == 0) _missingSince = now;
 
