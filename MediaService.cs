@@ -23,6 +23,7 @@ public sealed class MediaService(Dispatcher ui)
 
     private TimeSpan _position;
     private DateTimeOffset _positionAt;
+    private DateTimeOffset _playingSince;
     private double _rate = 1;
 
     public event Action? Changed;
@@ -93,8 +94,11 @@ public sealed class MediaService(Dispatcher ui)
         _session.MediaPropertiesChanged += OnProperties;
         _session.PlaybackInfoChanged += OnPlayback;
         _session.TimelinePropertiesChanged += OnTimeline;
+        _playingSince = DateTimeOffset.MinValue;
         ReadTimeline();
         ReadPlayback();
+        // Switching to a player that is already playing is not a resume.
+        _playingSince = DateTimeOffset.MinValue;
         _ = ReadTrack();
     }
 
@@ -111,7 +115,9 @@ public sealed class MediaService(Dispatcher ui)
             _positionAt = DateTimeOffset.Now;
 
             var info = _session?.GetPlaybackInfo();
+            bool was = IsPlaying;
             IsPlaying = info?.PlaybackStatus == PlaybackStatus.Playing;
+            if (IsPlaying && !was) _playingSince = _positionAt;
             _rate = info?.PlaybackRate ?? 1;
         }
         catch (Exception) { IsPlaying = false; }
@@ -126,7 +132,12 @@ public sealed class MediaService(Dispatcher ui)
             Duration = t.EndTime - t.StartTime;
             _position = t.Position - t.StartTime;
             // Some players never fill this in; fall back to "just now".
-            _positionAt = t.LastUpdatedTime.Year > 2000 ? t.LastUpdatedTime : DateTimeOffset.Now;
+            var now = DateTimeOffset.Now;
+            var at = t.LastUpdatedTime.Year > 2000 && t.LastUpdatedTime <= now ? t.LastUpdatedTime : now;
+            // After a resume, Spotify can resend the position it paused at, stamped with
+            // the moment it paused. The song didn't move while paused, so count from the resume.
+            if (IsPlaying && at < _playingSince) at = _playingSince;
+            _positionAt = at;
         }
         catch (Exception) { Duration = TimeSpan.Zero; }
         Changed?.Invoke();

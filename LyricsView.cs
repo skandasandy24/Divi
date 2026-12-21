@@ -27,6 +27,9 @@ public sealed class LyricsView : FrameworkElement
 
     public double TextScale { get; set { if (field == value) return; field = value; _madeFor = 0; InvalidateVisual(); } } = 1;
 
+    /// <summary>Room between lines, before <see cref="TextScale"/>.</summary>
+    public double LineGap { get; set; } = 5;
+
     public LyricsView()
     {
         ClipToBounds = true;
@@ -104,7 +107,7 @@ public sealed class LyricsView : FrameworkElement
         if (_lines.Count == 0 || ActualWidth < 1) return;
         if (_madeFor != ActualWidth) MakeWords();
 
-        double at = Math.Clamp(_at.Value, 0, _lines.Count - 1), gap = 5 * TextScale;
+        double at = Math.Clamp(_at.Value, 0, _lines.Count - 1), gap = LineGap * TextScale;
         int low = (int)at, from = Math.Max(0, low - 4), to = Math.Min(_lines.Count - 1, low + 5);
         double top = 0, lowMiddle = 0, highMiddle = 0;
         var tops = new double[to - from + 1];

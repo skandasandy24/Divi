@@ -98,6 +98,7 @@ public sealed partial class TaskbarWindow : Window
         ShowNetwork();
         _watch.Interval = TimeSpan.FromMilliseconds(_settings.TaskbarAutoHide ? 80 : 250);
         _watch.Start();
+        WatchFront();
         SlideTo(0);
     }
 
@@ -116,6 +117,7 @@ public sealed partial class TaskbarWindow : Window
         _glass?.Dispose();
         _glass = null;
         if (_demo) return;
+        StopWatchingFront();
         DeregisterShellHookWindow(_handle);
         Release();
         RealTaskbar.Restore();
@@ -288,7 +290,11 @@ public sealed partial class TaskbarWindow : Window
         if (Environment.TickCount64 - _batteryReadAt > 30_000) ShowBattery();
         RealTaskbar.KeepHidden();
         _full = AppWatch.Find(_full, false);
-        SlideTo(_full is null && Wanted() ? 0 : 1);
+        // Start, Search and the other Windows panels bring the bar up over a fullscreen app or game, like Windows' own taskbar.
+        bool windowsOpen = _full is not null && IsPanel(Native.GetForegroundWindow());
+        if (windowsOpen && !_overFull) Native.PutOnTop(_handle);
+        _overFull = windowsOpen;
+        SlideTo((_full is null || windowsOpen) && !LyricsScreen.InFront && Wanted() ? 0 : 1);
         if (++_ticks % (_settings.TaskbarAutoHide ? 12 : 4) == 0) ReadApps(); // In case Windows kept something to itself.
     }
 
@@ -395,6 +401,26 @@ public sealed partial class TaskbarWindow : Window
         int x = (int)Math.Clamp(top.X - width / 2.0, 8, SystemParameters.PrimaryScreenWidth * dpi.DpiScaleX - width - 8);
         int y = (int)(barTop - height - 10 * dpi.DpiScaleY);
         return (x, y, box);
+    }
+
+    private bool _overFull;
+    private IntPtr _frontHook;
+    private WinEventProc? _frontChanged; // Kept alive while Windows can call it.
+
+    /// <summary>Looks again the moment another window comes to the front, so the Windows key gets the bar at once.</summary>
+    private void WatchFront()
+    {
+        _frontChanged = (_, _, _, _, _, _, _) => { if (!_closing) Watch(); };
+        // Foreground changed (3), every process but this one, called on this thread without injecting anything.
+        _frontHook = SetWinEventHook(3, 3, IntPtr.Zero, _frontChanged, 0, 0, 0x0000 | 0x0002);
+    }
+
+    private void StopWatchingFront()
+    {
+        if (_frontHook == IntPtr.Zero) return;
+        UnhookWinEvent(_frontHook);
+        _frontHook = IntPtr.Zero;
+        _frontChanged = null;
     }
 
     private IntPtr _overflowHook, _overflow;

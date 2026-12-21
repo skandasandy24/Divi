@@ -9,6 +9,7 @@ Get `Divi-<version>.zip` from the [latest release](../../releases/latest), extra
 ## What it does
 
 - Music: a big cover with its colours moving behind it, playback buttons, lyrics in English letters (also for Japanese, Korean, Chinese, Thai and Indian languages) and bars that follow the sound
+  - Full-screen lyrics: the song's cover softly fills the screen behind the lyrics, with the cover, playback buttons and a seek bar beside them. Esc, or the arrows at the top right, closes it
 - Calendar, and a timer you type like on a phone
 - Controls: the Wi-Fi network and Bluetooth device in use, second screen, microphone, dark mode and more. Volume and brightness sit beside the island
 - Processor, memory, storage and network at a glance
@@ -23,6 +24,7 @@ Get `Divi-<version>.zip` from the [latest release](../../releases/latest), extra
   - Battery in five styles, and switches for the media player, time and date
   - The arrow opens the hidden icons of other programs; Wi-Fi, sound, battery, clock and bell open the Windows panels
   - Click the song cover to open the music page in the island, or switch the island off and use only the taskbar
+  - Over a fullscreen app or game, the Windows key and search still bring the taskbar up, and it hides again after
 - Steps aside while a game fills the screen
 
 ## Build and run

@@ -49,6 +49,9 @@ public partial class MainWindow : Window
     private SettingsWindow? _settingsWindow;
     private TimeSpan _lastFrame;
     private long _atTopSince, _leftTopAt, _atBrightnessSince, _atVolumeSince;
+    private static readonly TimeSpan MouseMoving = TimeSpan.FromMilliseconds(25), MouseResting = TimeSpan.FromMilliseconds(80);
+    private Native.CursorPoint _lastCursor;
+    private long _cursorMovedAt;
 
     internal MediaService Media { get; }
     internal AudioService Audio { get; }
@@ -392,6 +395,12 @@ public partial class MainWindow : Window
     private void WatchMouse()
     {
         if (!Native.GetCursorPos(out var raw)) return;
+        // A mouse that has rested for a second is looked at less often; the first move brings back full speed.
+        // Every wait below is 200 ms or less from the last move, and a slow look still comes within those.
+        long tick = Environment.TickCount64;
+        if (raw.X != _lastCursor.X || raw.Y != _lastCursor.Y) { _lastCursor = raw; _cursorMovedAt = tick; }
+        var pace = tick - _cursorMovedAt > 1000 ? MouseResting : MouseMoving;
+        if (_mouse.Interval != pace) _mouse.Interval = pace;
         var dpi = VisualTreeHelper.GetDpi(this);
         double x = raw.X / dpi.DpiScaleX, y = raw.Y / dpi.DpiScaleY;
         double screenWidth = SystemParameters.PrimaryScreenWidth, screenHeight = SystemParameters.PrimaryScreenHeight;

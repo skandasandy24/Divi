@@ -286,11 +286,14 @@
                                 <Button Style="{StaticResource TextButton}" Padding="16,0" Margin="8,0,0,0" Content="Not now" Click="LyricsNo_Click" />
                             </StackPanel>
                         </StackPanel>
-                        <Button x:Name="LyricsButton" Style="{StaticResource LightButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Content="{local:IconOf quotes, Size=22}"
+                        <Button x:Name="LyricsButton" AutomationProperties.Name="Lyrics" Style="{StaticResource LightButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Content="{local:IconOf quotes, Size=22}"
                                 MouseEnter="Light_Mouse" MouseLeave="Light_Mouse" ToolTipService.ShowOnDisabled="True" Click="Lyrics_Click" />
                         <Button x:Name="LettersButton" Style="{StaticResource LightButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,38,0,0"
                                 MouseEnter="Light_Mouse" MouseLeave="Light_Mouse"
                                 Visibility="Hidden" IsHitTestVisible="False" Opacity="0" Content="{local:IconOf translate, Size=22}" Click="Letters_Click" />
+                        <Button x:Name="FullButton" AutomationProperties.Name="Full-screen lyrics" Style="{StaticResource LightButton}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,38,0,0"
+                                MouseEnter="Light_Mouse" MouseLeave="Light_Mouse" ToolTip="Lyrics on the whole screen"
+                                Visibility="Hidden" IsHitTestVisible="False" Opacity="0" Content="{local:IconOf arrows-out-simple, Size=20}" Click="FullLyrics_Click" />
 
                         <Grid x:Name="Timeline" Grid.Row="1" VerticalAlignment="Bottom">
                             <Grid.ColumnDefinitions>

@@ -20,8 +20,11 @@ public partial class MainWindow
         _taskbar.Show();
     }
 
-    /// <summary>Only the taskbar: the island is switched off, which needs the taskbar to be on.</summary>
-    internal bool IslandOff => !_settings.Island && _settings.Taskbar && !IsDemo && !_lent;
+    /// <summary>
+    /// Only the taskbar: the island is switched off, which needs the taskbar to be on. Also while the
+    /// full-screen lyrics are in front.
+    /// </summary>
+    internal bool IslandOff => (!_settings.Island && _settings.Taskbar || _screenInFront) && !IsDemo && !_lent;
 
     /// <summary>Auto-hide, unless the island is always present.</summary>
     private bool AutoHiding => _settings.AutoHide && !_settings.IslandAlways;

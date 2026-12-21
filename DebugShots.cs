@@ -17,7 +17,7 @@ internal static class DebugShots
 {
     public static bool Run(Application app, string[] args)
     {
-        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret") and var task, var folder, ..]) return false;
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--lyrics-screen") and var task, var folder, ..]) return false;
         Directory.CreateDirectory(folder);
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -29,7 +29,7 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
     }
 
     private static async Task Draw(Application app, string folder)
@@ -1031,6 +1031,77 @@ internal static class DebugShots
         png.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(Path.Combine(folder, name + ".png"));
         png.Save(file);
+    }
+
+    /// <summary>The full-screen lyrics, opened with the island's button, through songs with and without lyrics and covers.</summary>
+    private static async Task LyricsScreenTest(Application app, string folder)
+    {
+        var log = new List<string>();
+        var settings = new Settings { Lyrics = true, LyricsShown = true };
+        var island = new MainWindow(settings) { IsDemo = true, DemoOnline = true };
+        app.MainWindow = island;
+        island.Show();
+        island.Media.LoadDemo(Cover(), "Kesariya", "Arijit Singh", 268);
+        island.SetOpen(true);
+        island.GoTo(MainWindow.Page.Now);
+        await Task.Delay(5000);
+        log.Add($"island: {island.LyricsNow}, full button {(island.FullButton.IsHitTestVisible ? "shown" : "hidden")} at {island.FullButton.Margin.Top}");
+        await Shot(island, folder, "1-island-button");
+
+        var middle = island.FullButton.TranslatePoint(new(island.FullButton.ActualWidth / 2, island.FullButton.ActualHeight / 2), island);
+        var hit = island.InputHitTest(middle) as DependencyObject;
+        while (hit is not null && hit != island.FullButton) hit = VisualTreeHelper.GetParent(hit);
+        log.Add($"button on top: {hit is not null}");
+        island.FullButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        await Task.Delay(1500);
+        var screen = island.Screen;
+        log.Add($"screen open: {screen is not null}");
+        if (screen is null) { File.WriteAllLines(Path.Combine(folder, "screen.txt"), log); app.Shutdown(); return; }
+        log.Add($"screen box {screen.Left},{screen.Top} {screen.ActualWidth}x{screen.ActualHeight}, in front {LyricsScreen.InFront}, {screen.Now}");
+        await Picture(screen, "2-full-screen");
+
+        island.Media.LoadDemo(Wide(), "Hukum", "Anirudh Ravichander", 208);
+        await Task.Delay(300);
+        log.Add($"next song at once: {screen.Now}");
+        await Task.Delay(4500);
+        log.Add($"next song later: {screen.Now}");
+        await Picture(screen, "3-next-song");
+
+        island.Media.LoadDemo(Bright(), "Example That Does Not Exist Zzq", "Nobody Zzq", 200);
+        await Task.Delay(5000);
+        log.Add($"unknown song: {screen.Now}");
+        await Picture(screen, "4-no-lyrics");
+
+        island.Media.LoadDemo(null, "\u591C\u306B\u99C6\u3051\u308B", "YOASOBI", 261);
+        await Task.Delay(6000);
+        log.Add($"no cover, Japanese: {screen.Now}");
+        await Picture(screen, "5-no-cover");
+
+        await Task.Delay(3500);
+        log.Add($"after resting: {screen.Now}");
+
+        screen.Activate();
+        var key = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(screen)!, 0, System.Windows.Input.Key.Escape)
+            { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
+        screen.RaiseEvent(key);
+        await Task.Delay(800);
+        log.Add($"after Esc: screen {(island.Screen is null ? "closed" : "still open")}, in front {LyricsScreen.InFront}");
+
+        File.WriteAllLines(Path.Combine(folder, "screen.txt"), log);
+        app.Shutdown();
+
+        async Task Picture(Window window, string name)
+        {
+            await Task.Delay(900);
+            var root = (FrameworkElement)window.Content;
+            double dots = VisualTreeHelper.GetDpi(window).PixelsPerInchX;
+            var bitmap = new RenderTargetBitmap((int)(root.ActualWidth * dots / 96), (int)(root.ActualHeight * dots / 96), dots, dots, PixelFormats.Pbgra32);
+            bitmap.Render(root);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = File.Create(Path.Combine(folder, name + ".png"));
+            png.Save(file);
+        }
     }
 
     private static BitmapSource Cover() => Paint(192, 192, dc =>

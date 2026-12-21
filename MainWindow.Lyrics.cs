@@ -35,7 +35,7 @@ public partial class MainWindow
     /// <summary>Called whenever anything about the song or the open page changed.</summary>
     private void UpdateLyrics()
     {
-        bool here = _open && _view == PlayerView && Media.Track is not null;
+        bool here = (_open && _view == PlayerView || _screen is not null) && Media.Track is not null;
         if (_settings.Lyrics && here && (!IsDemo || DemoOnline)) _ = LookUp(Media.Track!);
         if (!_settings.Lyrics) (_lyricsState, _lyricsFor) = (LyricsState.Unknown, "");
         if (!here) _askLyrics = false;
@@ -70,6 +70,7 @@ public partial class MainWindow
         _lyrics = lyrics;
         Words.Show(lyrics.Original is { } own && _settings.LyricsOriginal ? own : lyrics.Lines, lyrics.Timed);
         Words.Follow(Media.Position + Early, jump: true);
+        _screen?.ShowWords(lyrics.Original is { } shown && _settings.LyricsOriginal ? shown : lyrics.Lines, lyrics.Timed);
     }
 
     private void ShowLyrics()
@@ -82,7 +83,17 @@ public partial class MainWindow
         Swap(SongSide, !instead);
         Swap(Words, words && !_askLyrics);
         Swap(LyricsAsk, _askLyrics);
-        Swap(LettersButton, words && !_askLyrics && _lyrics?.Original is not null);
+        bool letters = words && !_askLyrics && _lyrics?.Original is not null;
+        Swap(LettersButton, letters);
+        Swap(FullButton, words && !_askLyrics);
+        FullButton.Margin = new(0, letters ? 76 : 38, 0, 0);
+        _screen?.Say(!_settings.Lyrics ? "Lyrics are turned off. Turn them on with the lyrics button in the island." : _lyricsState switch
+        {
+            LyricsState.Found => null,
+            LyricsState.None => "No lyrics for this song",
+            LyricsState.NoConnection => "Lyrics are not reachable right now",
+            _ => Media.Track is null ? "Nothing is playing" : "Looking for lyrics…",
+        });
         LettersButton.ToolTip = _settings.LyricsOriginal ? "Show in English letters" : "Show the original letters";
 
         LyricsButton.IsEnabled = instead || _lyricsState is not (LyricsState.None or LyricsState.Looking);
@@ -131,6 +142,39 @@ public partial class MainWindow
         ShowLyrics();
     }
 
+    // ---- Full screen ---------------------------------------------------------
+
+    private LyricsScreen? _screen;
+
+    /// <summary>The full-screen lyrics are in front: the island steps aside, as for a fullscreen app.</summary>
+    private bool _screenInFront;
+
+    private void FullLyrics_Click(object sender, RoutedEventArgs e) => OpenLyricsScreen();
+
+    internal void OpenLyricsScreen()
+    {
+        if (_screen is not null) { _screen.Activate(); return; }
+        var screen = _screen = new LyricsScreen(Media);
+        screen.Front += front =>
+        {
+            _screenInFront = front;
+            UpdateIsland();
+        };
+        screen.Closed += (_, _) =>
+        {
+            if (_screen != screen) return;
+            _screen = null;
+            _screenInFront = false;
+            UpdateIsland();
+            UpdateLyrics();
+        };
+        SetOpen(false);
+        if (_lyrics is { } lyrics && _lyricsState == LyricsState.Found)
+            screen.ShowWords(lyrics.Original is { } own && _settings.LyricsOriginal ? own : lyrics.Lines, lyrics.Timed);
+        screen.Show();
+        UpdateLyrics();
+    }
+
     private void Letters_Click(object sender, RoutedEventArgs e)
     {
         _settings.LyricsOriginal = !_settings.LyricsOriginal;
@@ -153,6 +197,8 @@ public partial class MainWindow
     }
 
 #if DEBUG
+    internal LyricsScreen? Screen => _screen;
+
     internal string LyricsNow => $"{_lyricsState}, {(_askLyrics ? "question" : _lyricsInView ? "lyrics" : "buttons")}, song side {SongSide.Visibility}, words {Words.Visibility}, button {(LyricsButton.IsEnabled ? "on" : "off")}, Aa {(LettersButton.IsHitTestVisible ? Words.EnglishPart > 0.9 ? "English letters" : "original" : "hidden")}";
 
     /// <summary>Example lines for pictures. Nothing is looked up in demos.</summary>

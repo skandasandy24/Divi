@@ -341,7 +341,9 @@ public partial class MainWindow
             // With sound bars off, or in demos, a calm wave instead of the real sound.
             double level = Audio.Listening ? Audio.Level(i) : 0.45 + 0.35 * Math.Sin(time * 3 + i * 1.3);
             var bar = (Rectangle)Bars.Children[i];
-            bar.Height += (3 + 15 * level - bar.Height) * 0.45;
+            double step = (3 + 15 * level - bar.Height) * 0.45;
+            // A bar that has come to rest isn't touched, so a quiet moment costs no redrawing.
+            if (Math.Abs(step) > 0.02) bar.Height += step;
         }
     }
 

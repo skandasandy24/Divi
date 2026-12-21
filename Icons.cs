@@ -12,7 +12,9 @@ public static class Icons
     public static Geometry Get(string kind)
     {
         if (Ready.TryGetValue(kind, out var shape)) return shape;
-        shape = Geometry.Parse("F1 " + Shapes[kind]);
+        shape = Lines.TryGetValue(kind, out var lines)
+            ? Geometry.Parse(lines).GetWidenedPathGeometry(new Pen(Brushes.Black, 24) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round })
+            : Geometry.Parse("F1 " + Shapes[kind]);
         if (kind == "claude")
         {
             // Its own grid is 24 x 24.
@@ -22,6 +24,13 @@ public static class Icons
         shape.Freeze();
         return Ready[kind] = shape;
     }
+
+    /// <summary>Drawn for Divi as lines, 24 thick with round ends like the shapes above. The user picked them from drawings.</summary>
+    private static readonly Dictionary<string, string> Lines = new()
+    {
+        ["arrows-out-simple"] = "M152,40h64v64M216,40l-68,68M104,216H40v-64M40,216l68-68",
+        ["arrows-in-simple"] = "M144,64v48h48M144,112l72-72M112,192v-48H64M112,144l-72,72",
+    };
 
     private static readonly Dictionary<string, string> Shapes = new()
     {
