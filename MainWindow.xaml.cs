@@ -61,7 +61,7 @@ public partial class MainWindow : Window
     public MainWindow(Settings settings)
     {
         _settings = settings;
-        Media = new MediaService(Dispatcher);
+        Media = new MediaService(Dispatcher) { HdCoversOn = () => settings.HdCovers && !IsDemo };
         Audio = new AudioService(Dispatcher);
         Brightness = new BrightnessService(Dispatcher);
         InitializeComponent();
@@ -159,6 +159,7 @@ public partial class MainWindow : Window
         if (IsDemo) return;
         if (e.PropertyName == nameof(Settings.Taskbar)) UpdateTaskbar();
         if (e.PropertyName is nameof(Settings.Taskbar) or nameof(Settings.Island)) UpdateIsland();
+        if (e.PropertyName == nameof(Settings.HdCovers)) Media.Refresh();
         if (e.PropertyName == nameof(Settings.SlidersAtEdges))
         {
             // Show the new place right away.

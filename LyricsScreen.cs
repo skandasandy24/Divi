@@ -30,7 +30,8 @@ public sealed class LyricsScreen : Window
     public event Action<bool>? Front;
 
     private readonly MediaService _media;
-    private readonly Grid _back = new() { ClipToBounds = true };
+    /// <summary>The island's music page background, on the whole screen: soft spots in the cover's colours that drift.</summary>
+    private readonly Mood _mood = new();
     private readonly Border _cover = new() { Width = CoverSize, Height = CoverSize, CornerRadius = new(20) };
     private readonly TextBlock _title = Text(36, FontWeights.SemiBold, 1), _artist = Text(24, FontWeights.Normal, 0.55);
     private readonly TextBlock _elapsed = Text(19, FontWeights.Normal, 0.55), _total = Text(19, FontWeights.Normal, 0.55);
@@ -69,12 +70,16 @@ public sealed class LyricsScreen : Window
 
         SourceInitialized += (_, _) => FillScreen();
         Loaded += (_, _) => { ShowSong(); Follow(jump: true); _tick.Start(); _still.Start(); TakeFront(); };
+        // Drifts only while it can be seen, not while minimized.
+        IsVisibleChanged += (_, _) => _mood.Moving = IsVisible && WindowState != WindowState.Minimized;
+        StateChanged += (_, _) => _mood.Moving = IsVisible && WindowState != WindowState.Minimized;
         Activated += (_, _) => { Topmost = true; InFront = true; Front?.Invoke(true); };
         // Behind another window it is an ordinary window, so the taskbar and the island can be above it.
         Deactivated += (_, _) => { Topmost = false; InFront = false; Front?.Invoke(false); };
         Closed += (_, _) =>
         {
             _media.Changed -= ShowSong;
+            _mood.Moving = false;
             _tick.Stop();
             _still.Stop();
             InFront = false;
@@ -158,10 +163,10 @@ public sealed class LyricsScreen : Window
         _exit.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
         Place(stage, _exit, StageWidth - 56 - 44, 40);
 
-        // The blurred cover fills the whole screen, beyond the stage when the screen isn't 16:9.
+        // The cover's colours drift behind everything, over the whole screen, beyond the stage when the screen isn't 16:9.
         var veil = new Border { Background = _veil };
         var root = new Grid();
-        root.Children.Add(_back);
+        root.Children.Add(_mood);
         root.Children.Add(veil);
         root.Children.Add(new Viewbox { Child = stage, Stretch = Stretch.Uniform });
         root.MouseLeftButtonDown += (_, e) =>
@@ -217,9 +222,8 @@ public sealed class LyricsScreen : Window
         string icon = _media.IsPlaying ? "pause" : "play";
         if (icon != _playIcon && _play.Child is Icon playing)
         {
+            // No extra shift: the play icon is already drawn a little right in its box, so that its weight is in the middle.
             _playIcon = playing.Kind = icon;
-            // The play triangle looks off centre unless it moves a little to the right.
-            playing.Margin = new(icon == "play" ? 4 : 0, 0, 0, 0);
         }
         if (_media.Track is not { } track || ReferenceEquals(track, _shown)) return;
         bool sameArt = _shown is not null && _shown.Title == track.Title && _shown.Artist == track.Artist && track.Art is null;
@@ -239,50 +243,17 @@ public sealed class LyricsScreen : Window
         }
         else
         {
-            _cover.Background = new ImageBrush(art) { Stretch = Stretch.UniformToFill };
+            _cover.Background = CoverArt.Brush(art);
             _cover.Child = null;
         }
 
-        // The new blurred cover fades in over the old one, which then goes.
-        UIElement layer = art is null
-            ? new Border { Background = new SolidColorBrush(Color.FromRgb(0x2A, 0x22, 0x38)) }
-            : new Image
-            {
-                // A small copy, blurred again: the same soft colours for much less work.
-                Source = Small(art), Stretch = Stretch.UniformToFill, Margin = new(-260),
-                Effect = new BlurEffect { Radius = 140, RenderingBias = RenderingBias.Performance },
-                CacheMode = new BitmapCache(),
-            };
-        RenderOptions.SetBitmapScalingMode(layer, BitmapScalingMode.HighQuality);
-        layer.Opacity = 0;
-        _back.Children.Add(layer);
-        // Bright covers get a darker veil, so the screen stays dark and the white words stay readable.
-        double light = art is null ? 0 : Lightness(Small(art));
-        byte alpha = (byte)(0xB8 + Math.Clamp((light - 0.35) / 0.5, 0, 1) * (0xE8 - 0xB8));
-        _veil.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(Color.FromArgb(alpha, 10, 6, 18), TimeSpan.FromMilliseconds(700)));
-        var appear = new DoubleAnimation(1, TimeSpan.FromMilliseconds(700));
-        appear.Completed += (_, _) => { while (_back.Children.Count > 1) _back.Children.RemoveAt(0); };
-        layer.BeginAnimation(OpacityProperty, appear);
-    }
-
-    /// <summary>How light a picture is on average, from 0 to 1.</summary>
-    private static double Lightness(BitmapSource picture)
-    {
-        var pixels = new FormatConvertedBitmap(picture, PixelFormats.Bgra32, null, 0);
-        var bytes = new byte[pixels.PixelWidth * pixels.PixelHeight * 4];
-        pixels.CopyPixels(bytes, pixels.PixelWidth * 4, 0);
-        double sum = 0;
-        for (int i = 0; i < bytes.Length; i += 4) sum += 0.114 * bytes[i] + 0.587 * bytes[i + 1] + 0.299 * bytes[i + 2];
-        return bytes.Length == 0 ? 0 : sum / (bytes.Length / 4) / 255;
-    }
-
-    private static BitmapSource Small(BitmapSource art)
-    {
-        double scale = 16.0 / Math.Max(art.PixelWidth, art.PixelHeight);
-        if (scale >= 1) return art;
-        var small = new TransformedBitmap(art, new ScaleTransform(scale, scale));
-        small.Freeze();
-        return small;
+        // The new colours flow into the drifting background.
+        var colors = CoverArt.Palette(art);
+        _mood.Show(colors);
+        // Bright colours get a darker veil, so the screen stays dark and the white words stay readable.
+        double light = colors.Average(c => (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255);
+        byte alpha = (byte)(0x70 + Math.Clamp((light - 0.3) / 0.5, 0, 1) * (0xB4 - 0x70));
+        _veil.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(Color.FromArgb(alpha, 10, 6, 18), TimeSpan.FromMilliseconds(900)));
     }
 
     private void Follow(bool jump = false)
@@ -389,6 +360,7 @@ public sealed class LyricsScreen : Window
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
 #if DEBUG
+    internal bool MoodMoving => _mood.Moving;
     internal string Now => $"note '{_note.Text}', song '{_title.Text}', time {_elapsed.Text}/{_total.Text}, cursor {(Cursor == Cursors.None ? "hidden" : "shown")}";
 #endif
 }

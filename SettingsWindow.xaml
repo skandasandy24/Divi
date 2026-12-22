@@ -243,6 +243,7 @@
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SongPeek}" IsEnabled="{Binding Music}" Content="Show new songs" Tag="The small island opens for a moment when the song changes" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SoundBars}" IsEnabled="{Binding Music}" Content="Bars follow the sound" Tag="Measured on this PC only, never recorded. Off shows a calm wave." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Lyrics}" IsEnabled="{Binding Music}" Content="Lyrics" Tag="In English letters or the original. Looked up on lrclib.net, which sees the song and artist." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HdCovers}" IsEnabled="{Binding Music}" Content="HD covers" Tag="Sharper covers when the player's is small. Looked up on Apple's iTunes search, which sees the song and artist." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Calendar}" Content="Calendar" Tag="Days you can scroll through" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Timer}" Content="Timer" Tag="Countdown with pause and cancel" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" IsEnabled="{Binding Timer}" Content="Timer sound" Tag="A soft chime when the time is up" />
@@ -521,7 +522,35 @@
                     <ItemsControl x:Name="News">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Style="{StaticResource CardBox}"><TextBlock Text="{Binding}" TextWrapping="Wrap" /></Border>
+                                <Border Style="{StaticResource CardBox}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Date}" Opacity="0.55" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Version}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <Border Margin="10,0,0,0" Padding="8,2" CornerRadius="9" Background="#335B8CFF" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Current}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="This version" FontSize="12" />
+                                            </Border>
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding Changes}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,2">
+                                                        <TextBlock DockPanel.Dock="Left" Text="•" Margin="2,0,10,0" Opacity="0.7" />
+                                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

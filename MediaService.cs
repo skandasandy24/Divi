@@ -159,8 +159,13 @@ public sealed class MediaService(Dispatcher ui)
 
         // A newer song change overtook this one while its artwork was loading.
         if (request != _trackRequest) return;
+        bool hd = HdCoversOn?.Invoke() == true;
+        // The same song read again keeps the sharp cover it already has, without a flash of the small one.
+        if (hd && track is not null && _sharp is { } sharp && sharp.Title == track.Title && sharp.Artist == track.Artist && HdCovers.Wanted(track.Art))
+            track = sharp;
         Track = track;
         Changed?.Invoke();
+        if (hd && track is not null && !ReferenceEquals(track, _sharp) && HdCovers.Wanted(track.Art)) await Sharpen(track, request);
     }
 
     private static async Task<BitmapSource?> LoadArt(GlobalSystemMediaTransportControlsSessionMediaProperties p)
@@ -171,18 +176,26 @@ public sealed class MediaService(Dispatcher ui)
             using var source = await p.Thumbnail.OpenReadAsync();
             using var copy = new MemoryStream();
             await source.AsStreamForRead().CopyToAsync(copy);
-            copy.Position = 0;
-
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.DecodePixelHeight = 192;
-            image.StreamSource = copy;
-            image.EndInit();
-            image.Freeze();
-            return image;
+            // At the size the player gives: the full-screen lyrics show the cover 520 pixels wide.
+            return HdCovers.Picture(copy.ToArray());
         }
         catch (Exception) { return null; }
+    }
+
+    /// <summary>Whether to look for sharper covers online. Set by the island from its settings.</summary>
+    public Func<bool>? HdCoversOn { get; set; }
+    private Track? _sharp;
+
+    /// <summary>Reads the song again, after the HD covers switch changed.</summary>
+    public void Refresh() => _ = ReadTrack();
+
+    private async Task Sharpen(Track track, int request)
+    {
+        var art = await Task.Run(() => HdCovers.Find(track.Title, track.Artist));
+        if (art is null || request != _trackRequest) return;
+        _sharp = track with { Art = art };
+        Track = _sharp;
+        Changed?.Invoke();
     }
 
 #if DEBUG
@@ -202,6 +215,15 @@ public sealed class MediaService(Dispatcher ui)
         Duration = TimeSpan.FromSeconds(seconds);
         _position = TimeSpan.FromSeconds(78);
         _positionAt = DateTimeOffset.Now;
+        Changed?.Invoke();
+    }
+
+    /// <summary>For tests: the example song pauses or plays.</summary>
+    public void DemoPlaying(bool playing)
+    {
+        _position = Position;
+        _positionAt = DateTimeOffset.Now;
+        IsPlaying = playing;
         Changed?.Invoke();
     }
 #endif

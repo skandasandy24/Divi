@@ -17,7 +17,7 @@ internal static class DebugShots
 {
     public static bool Run(Application app, string[] args)
     {
-        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--lyrics-screen") and var task, var folder, ..]) return false;
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--lyrics-screen" or "--covers") and var task, var folder, ..]) return false;
         Directory.CreateDirectory(folder);
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -29,7 +29,105 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--covers" ? CoversTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+    }
+
+    /// <summary>HD covers: which matches are taken and which are refused, then real look-ups of example songs.</summary>
+    private static async Task CoversTest(Application app, string folder)
+    {
+        var log = new List<string>();
+        const string A = "https://x/100x100bb.jpg";
+        (string Title, string Artist, (string, string, string)[] Found, bool Take)[] cases =
+        [
+            ("Kesariya (From \"Brahmastra\")", "Pritam, Arijit Singh, Amitabh Bhattacharya", [("Kesariya (From \"Brahmastra\")", "Pritam, Arijit Singh & Amitabh Bhattacharya", A)], true),
+            ("Kesariya", "Arijit Singh", [("Kesariya (Dance Mix)", "Pritam & Arijit Singh", A)], false),
+            ("Blinding Lights", "The Weeknd", [("Blinding Lights (Live)", "The Weeknd", A)], false),
+            ("Blinding Lights - Live", "The Weeknd", [("Blinding Lights (Live)", "The Weeknd", A)], true),
+            ("Blinding Lights", "The Weeknd", [("Blinding Lights", "Someone Else", A)], false),
+            ("Blinding Lights", "The Weeknd", [("Save Your Tears", "The Weeknd", A)], false),
+            ("Hukum - Thalaivar Alappara (From \"Jailer\")", "Anirudh Ravichander", [("Hukum - Thalaivar Alappara", "Anirudh Ravichander & Super Subu", A)], true),
+            ("Song feat. Guest", "Main Artist", [("Song (feat. Guest)", "Main Artist", A)], true),
+            ("Café del Mar", "Energy 52", [("Cafe Del Mar", "Energy 52", A)], true),
+            ("Official Video | Some Song", "Some Channel", [("Some Song", "Some Singer", A)], false),
+        ];
+        int wrong = 0;
+        foreach (var c in cases)
+        {
+            bool took = HdCovers.Best(c.Title, c.Artist, c.Found) is not null;
+            if (took != c.Take) wrong++;
+            log.Add($"{(took == c.Take ? "ok   " : "WRONG")} {(took ? "took   " : "refused")} '{c.Title}' / '{c.Artist}' -> '{c.Found[0].Item1}' / '{c.Found[0].Item2}'");
+        }
+        log.Add($"matching: {cases.Length - wrong} of {cases.Length} as expected");
+
+        // A small picture stays its own size; a huge one is brought down to the HD size.
+        foreach (int size in new[] { 300, 1600 })
+        {
+            var big = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(big));
+            using var bytes = new MemoryStream();
+            encoder.Save(bytes);
+            var picture = HdCovers.Picture(bytes.ToArray());
+            log.Add($"picture {size} px -> {picture?.PixelWidth}x{picture?.PixelHeight}");
+        }
+
+        (string, string)[] songs =
+        [
+            ("Kesariya (From \"Brahmastra\")", "Pritam, Arijit Singh, Amitabh Bhattacharya"),
+            ("Blinding Lights", "The Weeknd"),
+            ("Hukum - Thalaivar Alappara (From \"Jailer\")", "Anirudh Ravichander"),
+            ("\u591C\u306B\u99C6\u3051\u308B", "YOASOBI"),
+            ("Example That Does Not Exist Zzq", "Nobody Zzq"),
+        ];
+        foreach (var (title, artist) in songs)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var art = await HdCovers.Find(title, artist);
+            log.Add($"online '{title}' / '{artist}': {(art is null ? "none" : $"{art.PixelWidth}x{art.PixelHeight}")} in {watch.ElapsedMilliseconds} ms");
+            if (art is null) continue;
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(art));
+            using var file = File.Create(Path.Combine(folder, $"cover-{songs.ToList().IndexOf((title, artist))}.png"));
+            encoder.Save(file);
+        }
+        var again = System.Diagnostics.Stopwatch.StartNew();
+        await HdCovers.Find(songs[1].Item1, songs[1].Item2);
+        log.Add($"second look-up from the PC: {again.ElapsedMilliseconds} ms");
+
+        // The size of the cover the current player gives Windows. Only the size: no song or name is written.
+        var media = new MediaService(app.Dispatcher);
+        await media.StartAsync();
+        await Task.Delay(2500);
+        log.Add(media.Track is { } now
+            ? $"player's cover now: {(now.Art is { } given ? $"{given.PixelWidth}x{given.PixelHeight}, HD wanted {HdCovers.Wanted(given)}" : "none")}"
+            : "player's cover now: nothing playing");
+
+        // The full-screen lyrics cover (520 points, 650 pixels at 125%) from a 192 (before), 300 (Spotify) and 1000 pixel (HD) example.
+        var sheet = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Background = Brushes.Black };
+        foreach (int size in new[] { 192, 300, 1000 })
+        {
+            var example = Paint(size, size, dc =>
+            {
+                dc.PushTransform(new ScaleTransform(size / 1000.0, size / 1000.0));
+                dc.DrawRectangle(new LinearGradientBrush(Colors.OrangeRed, Colors.DeepPink, 60), null, new Rect(0, 0, 1000, 1000));
+                dc.DrawEllipse(Brushes.Gold, null, new Point(640, 380), 220, 220);
+                for (int i = 0; i < 12; i++) dc.DrawLine(new Pen(Brushes.White, 3), new Point(80, 700 + i * 22), new Point(920, 700 + i * 22));
+                dc.DrawText(new FormattedText("EXAMPLE", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                    new Typeface("Segoe UI Black"), 150, Brushes.White, 1), new Point(90, 90));
+                dc.Pop();
+            });
+            sheet.Children.Add(new System.Windows.Controls.Border { Width = 520, Height = 520, Margin = new(20), CornerRadius = new(20), Background = CoverArt.Brush(example) });
+        }
+        sheet.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        sheet.Arrange(new Rect(sheet.DesiredSize));
+        var shot = new RenderTargetBitmap((int)(sheet.DesiredSize.Width * 1.25), (int)(sheet.DesiredSize.Height * 1.25), 120, 120, PixelFormats.Pbgra32);
+        shot.Render(sheet);
+        var png = new PngBitmapEncoder();
+        png.Frames.Add(BitmapFrame.Create(shot));
+        using (var file = File.Create(Path.Combine(folder, "compare.png"))) png.Save(file);
+
+        File.WriteAllLines(Path.Combine(folder, "covers.txt"), log);
+        app.Shutdown();
     }
 
     private static async Task Draw(Application app, string folder)
@@ -1059,6 +1157,12 @@ internal static class DebugShots
         if (screen is null) { File.WriteAllLines(Path.Combine(folder, "screen.txt"), log); app.Shutdown(); return; }
         log.Add($"screen box {screen.Left},{screen.Top} {screen.ActualWidth}x{screen.ActualHeight}, in front {LyricsScreen.InFront}, {screen.Now}");
         await Picture(screen, "2-full-screen");
+        log.Add($"background moving: {screen.MoodMoving}");
+        await Task.Delay(2100);
+        await Picture(screen, "2b-full-screen-3s-later");
+        island.Media.DemoPlaying(false);
+        await Picture(screen, "2c-paused");
+        island.Media.DemoPlaying(true);
 
         island.Media.LoadDemo(Wide(), "Hukum", "Anirudh Ravichander", 208);
         await Task.Delay(300);
@@ -1085,7 +1189,7 @@ internal static class DebugShots
             { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
         screen.RaiseEvent(key);
         await Task.Delay(800);
-        log.Add($"after Esc: screen {(island.Screen is null ? "closed" : "still open")}, in front {LyricsScreen.InFront}");
+        log.Add($"after Esc: screen {(island.Screen is null ? "closed" : "still open")}, in front {LyricsScreen.InFront}, background moving {screen.MoodMoving}");
 
         File.WriteAllLines(Path.Combine(folder, "screen.txt"), log);
         app.Shutdown();

@@ -266,7 +266,7 @@ public partial class MainWindow
     private static void ShowArt(System.Windows.Controls.Border place, BitmapSource? art, double height, double widest)
     {
         place.Width = art is null ? height : Math.Round(height * Math.Clamp((double)art.PixelWidth / art.PixelHeight, 1, widest));
-        place.Background = art is null ? Frozen(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)) : new ImageBrush(art) { Stretch = Stretch.UniformToFill };
+        place.Background = art is null ? Frozen(Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF)) : CoverArt.Brush(art);
         place.Child = art is null
             ? new Icon("music-notes", height * 0.5) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
             : null;

@@ -232,7 +232,7 @@ public sealed partial class TaskbarWindow
         if (_artist is not null) (_artist.Text, _artist.Visibility) = (track.Artist, track.Artist == "" ? Visibility.Collapsed : Visibility.Visible);
         if (ReferenceEquals(_cover.Tag, track)) return;
         _cover.Tag = track;
-        _cover.Background = track.Art is { } art ? new ImageBrush(art) { Stretch = Stretch.UniformToFill } : new SolidColorBrush(Tint(0x30, 0xFFFFFF));
+        _cover.Background = track.Art is { } art ? CoverArt.Brush(art) : new SolidColorBrush(Tint(0x30, 0xFFFFFF));
         _cover.Child = track.Art is null ? new Icon("music-notes", 20) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } : null;
     }
 

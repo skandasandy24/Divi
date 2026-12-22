@@ -91,6 +91,15 @@ public static class CoverArt
         return Color.FromRgb((byte)(r * scale), (byte)(g * scale), (byte)(b * scale));
     }
 
+    /// <summary>The cover filling its place, smoothly scaled: a 1000 pixel cover in a small spot stays clean.</summary>
+    public static ImageBrush Brush(BitmapSource art)
+    {
+        var brush = new ImageBrush(art) { Stretch = Stretch.UniformToFill };
+        RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.HighQuality);
+        brush.Freeze();
+        return brush;
+    }
+
     private static byte[] Shrink(BitmapSource art)
     {
         var picture = new DrawingVisual();

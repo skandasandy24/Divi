@@ -23,50 +23,132 @@ public partial class SettingsWindow : Window
         ("Notch", "Curved shoulders flow out of the bottom edge, with the time big in the middle."),
     ];
 
-    private static readonly string[] WhatsNew =
+    /// <summary>What each version brought, newest first. Close versions share a card where the notes don't tell them apart.</summary>
+    internal sealed record Release(string Version, string Date, string[] Changes)
+    {
+        public bool Current { get; init; }
+    }
+
+    private static readonly Release[] WhatsNew =
     [
-        "Island: opens on hover if you like (quick, normal or slow), and can be always present. Click the song cover on the taskbar for the music page.",
-        "Taskbar: use only the taskbar by switching the island off, and choose whether the media player, time and date show. The hidden icons open right above the arrow, with no flash.",
-        "Taskbar: the battery right of the sound, in five styles to choose from under Taskbar",
-        "Taskbar: a full width bar from edge to edge, opaque, translucent or transparent. Softer glow, and Wi-Fi and sound light up on their own.",
-        "Taskbar: the arrow opens hidden icons without the Windows taskbar, right-click menus stay open, apps rise under the mouse and can be dragged to a new place. New: auto-hide, show desktop corner, names, size, seconds and more.",
-        "Divi's own taskbar, in four looks: Glass, Trio, Facet and Notch. Switch it on under Taskbar.",
-        "The glow of a message reaches the edges of every island design",
-        "A step by step guide to connect Discord, under Integrations. Your Application ID stays hidden.",
-        "Claude's limits are asked for when you open the usage page, so they are up to date",
-        "Switching Claude Code or Codex off under Integrations also takes it off the usage page",
-        "In this window only the switch itself reacts to a click, not the whole row",
-        "Click the big day in the calendar to see the whole month",
-        "Claude's 5-hour and weekly limits in percent on the usage page, next to Codex",
-        "Japanese, Chinese, Thai, Greek and more lyrics in English letters too. The language button shows the original.",
-        "Start with Windows opens Divi right after you sign in, without waiting for other apps",
-        "Lyrics in English letters that move with the song. Click the quote marks on the music page.",
-        "Game launchers no longer make the island leave, and an island that got stuck puts itself back",
-        "New music page: a big cover, with its colours moving softly behind it",
-        "Claude, Codex, VS Code and Discord messages glow in the app's colour",
-        "System and usage are dials now",
-        "New controls page: your Wi-Fi network and Bluetooth device by name, with signal and battery",
-        "New calendar: scroll through the days, with today in the middle",
-        "One page icon with an arrow on each side. After the last page comes the first again.",
-        "A usage page for Claude and Codex: tokens, limits and when they reset",
-        "Integrations are short and never show what was written: WhatsApp, Discord calls, Claude Code, Codex, VS Code and Antigravity",
-        "USB alerts. Click one to open a drive.",
-        "The time stays in the middle, also when the island is open",
-        "The island pops off the roof to say something when a game or fullscreen app opens",
-        "An icon next to the Windows clock",
-        "12 or 24 hour clock",
-        "With the Thread design, the side sliders are threads too",
-        "Type a timer: click 00:00 and the digits roll in from the right",
-        "Auto-hide can leave a thin edge of the island in view",
-        "Side sliders take the island's design. They drop in from the top, or stand at the screen edges.",
-        "Songs slide in and out when they change",
-        "New icons, a soft glow on hover, and the island opens with a click",
-        "Four island designs, transparency and a thin outline",
-        "Brightness on the left and volume on the right",
-        "Calendar, timer, control center and system pages. Scroll on the island to switch.",
-        "Bars that follow the sound, and colours from the album art",
-        "Charger, low battery and headphone alerts",
-        "Auto-hide, hide during games, and start with Windows",
+        new("0.15.7", "22 Dec 2026",
+        [
+            "Sharper song covers, most of all in the full-screen lyrics",
+            "HD covers under Features: covers in high resolution when the player's own is small",
+            "Full-screen lyrics: the cover's colours drift softly behind the words",
+            "What's new is sorted by version",
+        ]),
+        new("0.15.6", "22 Dec 2026",
+        [
+            "The taskbar no longer gets stuck behind a game left open in the background",
+            "A crash log to send along when something goes wrong",
+        ]),
+        new("0.15.5", "21 Dec 2026",
+        [
+            "Full-screen lyrics: the button under the lyrics buttons on the music page fills the screen",
+            "The Windows key and search bring Divi's taskbar up over fullscreen apps and games",
+            "The song time no longer jumps ahead after you resume a paused song",
+            "Lighter: the mouse is checked less often while it rests",
+        ]),
+        new("0.15.4", "21 Dec 2026",
+        [
+            "Island: opens on hover if you like (quick, normal or slow), and can be always present",
+            "Click the song cover on the taskbar for the music page",
+            "Use only the taskbar by switching the island off, and choose whether the media player, time and date show",
+            "The hidden icons open right above the arrow, with no flash",
+        ]),
+        new("0.15.2 – 0.15.3", "18 Dec 2026",
+        [
+            "Taskbar: a full width bar from edge to edge, opaque, translucent or transparent",
+            "Softer glow, and Wi-Fi and sound light up on their own",
+            "The battery right of the sound, in five styles to choose from under Taskbar",
+        ]),
+        new("0.15.1", "18 Dec 2026",
+        [
+            "The arrow opens hidden icons without the Windows taskbar, and right-click menus stay open",
+            "Apps rise under the mouse and can be dragged to a new place",
+            "Auto-hide, show desktop corner, names, size, seconds and more",
+        ]),
+        new("0.15.0", "18 Dec 2026",
+        [
+            "Divi's own taskbar, in four looks: Glass, Trio, Facet and Notch. Switch it on under Taskbar.",
+        ]),
+        new("0.14.1 – 0.14.2", "16 Dec 2026",
+        [
+            "The glow of a message reaches the edges of every island design",
+            "Antigravity IDE and editors in other folders are found, and Codex limits come straight from Codex",
+        ]),
+        new("0.13 – 0.14", "16 Dec 2026",
+        [
+            "Click the big day in the calendar to see the whole month",
+            "A step by step guide to connect Discord, under Integrations. Your Application ID stays hidden.",
+            "Claude's 5-hour and weekly limits in percent on the usage page, next to Codex",
+            "Claude's limits are asked for when you open the usage page, so they are up to date",
+            "Switching Claude Code or Codex off under Integrations also takes it off the usage page",
+            "In this window only the switch itself reacts to a click, not the whole row",
+        ]),
+        new("0.12", "16 Dec 2026",
+        [
+            "Japanese, Chinese, Thai, Greek and more lyrics in English letters too. The language button shows the original.",
+            "Start with Windows opens Divi right after you sign in, without waiting for other apps",
+        ]),
+        new("0.11", "16 Dec 2026",
+        [
+            "Lyrics in English letters that move with the song. Click the quote marks on the music page.",
+        ]),
+        new("0.10", "16 Dec 2026",
+        [
+            "New music page: a big cover, with its colours moving softly behind it",
+            "Claude, Codex, VS Code and Discord messages glow in the app's colour",
+            "System and usage are dials now",
+            "New controls page: your Wi-Fi network and Bluetooth device by name, with signal and battery",
+            "New calendar: scroll through the days, with today in the middle",
+            "Game launchers no longer make the island leave, and an island that got stuck puts itself back",
+        ]),
+        new("0.9", "15 Dec 2026",
+        [
+            "A usage page for Claude and Codex: tokens, limits and when they reset",
+            "One page icon with an arrow on each side. After the last page comes the first again.",
+        ]),
+        new("0.8", "15 Dec 2026",
+        [
+            "Integrations are short and never show what was written: WhatsApp, Discord calls, Claude Code, Codex, VS Code and Antigravity",
+            "USB alerts. Click one to open a drive.",
+            "The time stays in the middle, also when the island is open",
+        ]),
+        new("0.7", "15 Dec 2026",
+        [
+            "The island pops off the roof to say something when a game or fullscreen app opens",
+        ]),
+        new("0.6", "15 Dec 2026",
+        [
+            "An icon next to the Windows clock",
+        ]),
+        new("0.5", "15 Dec 2026",
+        [
+            "Type a timer: click 00:00 and the digits roll in from the right",
+            "12 or 24 hour clock",
+            "With the Thread design, the side sliders are threads too",
+        ]),
+        new("0.4", "15 Dec 2026",
+        [
+            "Auto-hide can leave a thin edge of the island in view",
+            "Side sliders take the island's design. They drop in from the top, or stand at the screen edges.",
+        ]),
+        new("0.3", "15 Dec 2026",
+        [
+            "Songs slide in and out when they change",
+            "New icons, a soft glow on hover, and the island opens with a click",
+        ]),
+        new("First versions", "15 Dec 2026",
+        [
+            "Four island designs, transparency and a thin outline",
+            "Brightness on the left and volume on the right",
+            "Calendar, timer, control center and system pages. Scroll on the island to switch.",
+            "Bars that follow the sound, and colours from the album art",
+            "Charger, low battery and headphone alerts",
+            "Auto-hide, hide during games, and start with Windows",
+        ]),
     ];
 
     private readonly MainWindow _island;
@@ -101,7 +183,8 @@ public partial class SettingsWindow : Window
         StartupBox.IsChecked = QuickControls.StartWithWindows;
         ShowLinks();
         VersionText.Text = $"Divi {typeof(App).Assembly.GetName().Version!.ToString(3)}";
-        News.ItemsSource = WhatsNew;
+        string running = typeof(App).Assembly.GetName().Version!.ToString(3);
+        News.ItemsSource = WhatsNew.Select(r => r with { Current = r.Version == running }).ToArray();
         ShowNotes();
         _ready = true;
 
