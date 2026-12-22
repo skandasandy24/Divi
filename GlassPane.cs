@@ -50,8 +50,8 @@ internal sealed class GlassPane : IDisposable
     /// <summary>Null on a Windows that cannot do this. The bar is then only tinted.</summary>
     public static GlassPane? Create()
     {
-        try { return new(); }
-        catch (Exception) { return null; }
+        try { var pane = new GlassPane(); CrashLog.Note("Glass made"); return pane; }
+        catch (Exception e) { CrashLog.Note($"Glass could not be made: {e.GetType().Name} 0x{e.HResult:X8}"); return null; }
     }
 
     /// <param name="area">The whole bar window, in screen pixels.</param>
@@ -71,6 +71,7 @@ internal sealed class GlassPane : IDisposable
 
     public void Dispose()
     {
+        CrashLog.Note("Glass removed");
         _target.Dispose();
         _compositor.Dispose();
         DestroyWindow(_window);

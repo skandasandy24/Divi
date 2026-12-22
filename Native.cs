@@ -50,6 +50,28 @@ internal static class Native
             if (above == other) return true;
         return false;
     }
+    /// <summary>
+    /// An ordinary window that stands above this always-on-top one and covers part of the area (in screen pixels).
+    /// Windows should never allow it, but games that change their place in the order when they win or lose the focus
+    /// can end up there. Other always-on-top windows above are left alone: that is how it should be.
+    /// </summary>
+    public static IntPtr NormalWindowAbove(IntPtr handle, int left, int top, int right, int bottom, Func<IntPtr, bool> skip)
+    {
+        int count = 0;
+        for (var above = GetWindow(handle, 3); above != IntPtr.Zero && count++ < 400; above = GetWindow(above, 3))
+        {
+            if (!IsWindowVisible(above) || (GetWindowLong(above, ExStyle) & 8) != 0 || skip(above)) continue;
+            if (DwmGetWindowAttribute(above, 14, out int cloaked, 4) == 0 && cloaked != 0) continue;
+            if (!GetWindowRect(above, out var r) || r.Right <= left || r.Left >= right || r.Bottom <= top || r.Top >= bottom) continue;
+            return above;
+        }
+        return IntPtr.Zero;
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr handle);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr handle, out Rect rect);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr handle, int what, out int value, int size);
     [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr handle, uint which);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(long point);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr handle, uint which);

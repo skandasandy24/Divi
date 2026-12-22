@@ -130,6 +130,8 @@ public sealed partial class TaskbarWindow : Window
             case nameof(Settings.TaskbarLook) or nameof(Settings.Outline) or nameof(Settings.OutlineWidth) or nameof(Settings.Transparency)
                 or nameof(Settings.TaskbarLeft) or nameof(Settings.TaskbarShowDesktop) or nameof(Settings.TaskbarSize)
                 or nameof(Settings.TaskbarFull) or nameof(Settings.TaskbarBackground):
+                if (e.PropertyName is nameof(Settings.TaskbarLook) or nameof(Settings.TaskbarFull) or nameof(Settings.TaskbarBackground) && !_demo)
+                    CrashLog.Note($"Taskbar look {_settings.TaskbarLook}, full width {Full}, background {_settings.TaskbarBackground}");
                 Build();
                 Place();
                 if (_demo) break;
@@ -295,8 +297,33 @@ public sealed partial class TaskbarWindow : Window
         if (windowsOpen && !_overFull) Native.PutOnTop(_handle);
         _overFull = windowsOpen;
         SlideTo((_full is null || windowsOpen) && !LyricsScreen.InFront && Wanted() ? 0 : 1);
+        KeepOnTop();
         if (++_ticks % (_settings.TaskbarAutoHide ? 12 : 4) == 0) ReadApps(); // In case Windows kept something to itself.
     }
+
+    /// <summary>
+    /// While the bar is up, nothing but other always-on-top windows may cover it. A game left behind
+    /// (Fortnite and other Unreal games) can slip above it when the focus goes to another app: the bar comes back over it.
+    /// </summary>
+    private void KeepOnTop()
+    {
+        if (_slide.Target != 0 || _handle == IntPtr.Zero) return;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        int bottom = (int)Math.Round((Top + Height) * dpi.DpiScaleY);
+        int top = bottom - (int)Math.Round(Body * _scale * dpi.DpiScaleY);
+        var above = Native.NormalWindowAbove(_handle, 0, top, (int)Math.Round(Width * dpi.DpiScaleX), bottom,
+            w => AppWatch.IsShell(w) || AppWatch.OwnedByDivi(w));
+        if (above == IntPtr.Zero) return;
+        long now = Environment.TickCount64;
+        if (above == _raisedOver && now - _raisedAt < 2000) return; // Tried a moment ago: no fight with a window that keeps its place.
+        if (above != _raisedOver) CrashLog.Note($"Bar put back on top, it was under {AppWatch.ClassOf(above)}");
+        (_raisedOver, _raisedAt) = (above, now);
+        Native.PutOnTop(_handle);
+        PlaceGlass();
+    }
+
+    private IntPtr _raisedOver;
+    private long _raisedAt;
 
     /// <summary>With auto-hide, the bar is there while the mouse is at the bottom edge or on the bar, or something of it is open.</summary>
     private bool Wanted()

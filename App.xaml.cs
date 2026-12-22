@@ -21,6 +21,7 @@ public partial class App : Application
             Environment.Exit(0);
             return;
         }
+        CrashLog.Start(this);
 #if DEBUG
         if (DebugShots.Run(this, e.Args)) return;
 #endif

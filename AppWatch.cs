@@ -126,6 +126,9 @@ public static class AppWatch
 
     private static bool OnMainScreen(IntPtr window) => MonitorFromWindow(window, 2) == MonitorFromPoint(0, 1);
 
+    /// <summary>Windows' own desktop, taskbar, Start, Task View and Alt+Tab.</summary>
+    internal static bool IsShell(IntPtr window) => ShellWindows.Contains(ClassOf(window));
+
     internal static bool OwnedByDivi(IntPtr window)
     {
         GetWindowThreadProcessId(window, out uint pid);
