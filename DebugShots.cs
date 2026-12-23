@@ -1108,7 +1108,7 @@ internal static class DebugShots
         app.Shutdown();
     }
 
-    private static async Task Shot(Window window, string folder, string name, int wait = 700)
+    internal static async Task Shot(Window window, string folder, string name, int wait = 700)
     {
         await Task.Delay(wait);
         var root = (FrameworkElement)window.Content;

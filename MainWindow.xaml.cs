@@ -130,6 +130,7 @@ public partial class MainWindow : Window
         FindUsageApps();
         WatchLevels();
         WatchOtherApps();
+        WatchUpdates();
         try { Audio.Start(); }
         catch (Exception) { /* No audio on this PC. */ }
         UpdateLevels();

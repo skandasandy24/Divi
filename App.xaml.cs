@@ -5,7 +5,8 @@ namespace Divi;
 public partial class App : Application
 {
 #if DEBUG
-    internal const string InstanceName = @"Local\Divi.Debug"; // So tests can run next to the installed Divi.
+    // So tests can run next to the installed Divi, and update tests next to each other.
+    internal static readonly string InstanceName = @"Local\Divi.Debug" + Environment.GetEnvironmentVariable("DIVI_UPDATE_NAME");
 #else
     internal const string InstanceName = @"Local\Divi.SingleInstance";
 #endif
@@ -16,14 +17,14 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (RealTaskbar.Guard(e.Args) || AppEvents.Forward(e.Args))
+        if (Updater.Finish(e.Args) || RealTaskbar.Guard(e.Args) || AppEvents.Forward(e.Args))
         {
             Environment.Exit(0);
             return;
         }
         CrashLog.Start(this);
 #if DEBUG
-        if (DebugShots.Run(this, e.Args)) return;
+        if (DebugUpdates.Run(this) || DebugShots.Run(this, e.Args)) return;
 #endif
 
         bool signIn = e.Args is [QuickControls.StartArgument, ..];
@@ -48,6 +49,7 @@ public partial class App : Application
         window.Show();
 
         var tray = new TrayIcon(window, settings);
+        window.TrayMessage += tray.Say;
         Dispatcher.BeginInvoke(QuickControls.KeepStartup, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         Exit += (_, _) => tray.Dispose();
 

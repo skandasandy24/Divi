@@ -31,6 +31,13 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.0", "23 Dec 2026",
+        [
+            "Divi tells you when a new version is out, and waits until your game is over",
+            "Updates: look for a new version and install it with one click",
+            "Reinstall the version you have, for when it was improved without a new number",
+            "Go back to an older version",
+        ]),
         new("0.15.7", "22 Dec 2026",
         [
             "Sharper song covers, most of all in the full-screen lyrics",
@@ -186,6 +193,7 @@ public partial class SettingsWindow : Window
         string running = typeof(App).Assembly.GetName().Version!.ToString(3);
         News.ItemsSource = WhatsNew.Select(r => r with { Current = r.Version == running }).ToArray();
         ShowNotes();
+        StartUpdates();
         _ready = true;
 
         Closed += (_, _) =>
@@ -367,6 +375,7 @@ public partial class SettingsWindow : Window
             Pages.Children[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
         HideId();
         Scroller.ScrollToTop();
+        if (Nav.SelectedIndex == UpdatesPage) UpdatesOpened();
     }
 
     private void Design_Changed(object sender, SelectionChangedEventArgs e)

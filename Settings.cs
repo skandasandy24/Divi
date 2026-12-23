@@ -115,6 +115,8 @@ public sealed class Settings : INotifyPropertyChanged
     public TaskbarBackground TaskbarBackground { get; set => Set(ref field, Enum.IsDefined(value) ? value : TaskbarBackground.Translucent); } = TaskbarBackground.Translucent;
 
     // General
+    /// <summary>Look for a new version on GitHub once a day, and say so.</summary>
+    public bool UpdateAlerts { get; set => Set(ref field, value); } = true;
     public bool AutoHide { get; set => Set(ref field, value); }
     /// <summary>The island never goes away: no auto-hide, and it stays during games and fullscreen apps.</summary>
     public bool IslandAlways { get; set => Set(ref field, value); }

@@ -34,8 +34,13 @@ public sealed class TrayIcon : IDisposable
             if (e.Button == System.Windows.Forms.MouseButtons.Left) island.OpenSettings();
             else if (e.Button == System.Windows.Forms.MouseButtons.Right) _menu.IsOpen = true;
         };
+        _icon.BalloonTipClicked += (_, _) => island.OpenUpdates();
         _icon.Visible = true;
     }
+
+    /// <summary>A Windows notification, for when the island is switched off. A click opens the Updates page.</summary>
+    public void Say(string title, string text) =>
+        _icon.ShowBalloonTip(8000, title, text, System.Windows.Forms.ToolTipIcon.None);
 
     public void Dispose()
     {

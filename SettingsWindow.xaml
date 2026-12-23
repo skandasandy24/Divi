@@ -515,9 +515,34 @@
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
                             <TextBlock x:Name="VersionText" FontWeight="SemiBold" />
-                            <TextBlock Style="{StaticResource Note}" Text="Automatic updates aren't set up yet, so new versions are installed by hand." />
+                            <TextBlock x:Name="UpdateNote" Style="{StaticResource Note}" Margin="0,2,0,0" />
+                            <ProgressBar x:Name="UpdateBar" Maximum="1" Height="4" Margin="0,12,0,0" Visibility="Collapsed" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button x:Name="UpdateButton" Style="{StaticResource Main}" Click="Update_Click" />
+                                <Button x:Name="CheckButton" Style="{StaticResource Plain}" Content="Check for updates" Click="Check_Click" />
+                                <Button x:Name="ReinstallButton" Style="{StaticResource Plain}" Click="Reinstall_Click" />
+                                <Button x:Name="CancelUpdate" Style="{StaticResource Plain}" Content="Cancel" Click="CancelUpdate_Click" />
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
+                    <Border x:Name="NewerCard" Style="{StaticResource CardBox}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="NewerTitle" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock x:Name="NewerNotes" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UpdateAlerts}" Content="Tell me about new versions" Tag="Looks on Divi's GitHub page once a day. Nothing about you is sent." />
+                    <Border x:Name="OlderCard" Style="{StaticResource CardBox}" Visibility="Collapsed">
+                        <DockPanel>
+                            <Button x:Name="OlderButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="10,0,0,0" Content="Install" Click="Older_Click" />
+                            <ComboBox x:Name="OlderList" DockPanel.Dock="Right" MinWidth="190" VerticalAlignment="Center" AutomationProperties.Name="Older version" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="Older versions" />
+                                <TextBlock Style="{StaticResource Note}" Text="Go back if something doesn't work for you" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Margin="2,8,0,0" FontSize="13"><Hyperlink Style="{StaticResource Page}" Click="ReleasePage_Click">All versions on GitHub</Hyperlink></TextBlock>
                     <TextBlock Style="{StaticResource Group}" Text="What's new" />
                     <ItemsControl x:Name="News">
                         <ItemsControl.ItemTemplate>
@@ -557,6 +582,20 @@
                 </StackPanel>
             </Grid>
         </ScrollViewer>
+
+        <!-- Asks before going back to an older version -->
+        <Grid x:Name="OlderAlert" Grid.ColumnSpan="2" Background="#B0000000" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="OlderAlert_KeyDown">
+            <Border Width="410" Padding="22" CornerRadius="12" Background="#2F3136" BorderBrush="#5A5D65" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock x:Name="OlderTitle" FontSize="17" FontWeight="SemiBold" />
+                    <TextBlock x:Name="OlderText" Style="{StaticResource Note}" Margin="0,6,0,18" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="OlderCancel" Style="{StaticResource Plain}" Content="Cancel" Click="OlderCancel_Click" />
+                        <Button x:Name="OlderYes" Style="{StaticResource Main}" Margin="0" Content="Go back" Click="OlderYes_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
 
         <!-- Asks before the ID becomes readable -->
         <Grid x:Name="ShowIdAlert" Grid.ColumnSpan="2" Background="#B0000000" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="ShowIdAlert_KeyDown">

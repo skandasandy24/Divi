@@ -106,11 +106,15 @@ Windows may say "Windows protected your PC" because the app isn't signed: click 
 
 Click the pill to open it, and use the arrows or scroll on it to switch pages. The icon next to the Windows clock opens the Divi app with all settings.
 
+## Updates
+
+Divi tells you when a new version is out. Settings, **Updates** has buttons to look for one, install it, reinstall the version you have, or go back to an older one. Versions before 0.16.0 don't have this yet: download the ZIP once more to get it.
+
 ## Privacy
 
 Divi has no account, no tracking and no server of its own. Settings stay in `%APPDATA%\Divi`. Integrations are off until you turn them on and never show what people or agents write.
 
-Two things go online, and both are off until you turn them on: Discord, to ask for permission, and lyrics, which are looked up on lrclib.net by song and artist. With Claude Code turned on, the usage page also has Claude Code look up its own limits. Divi never sees that sign-in.
+Once a day Divi asks GitHub whether there is a new version. Nothing about you is sent, and a switch under Updates turns it off. Everything else that goes online is off until you turn it on: Discord, to ask for permission; lyrics, which are looked up on lrclib.net by song and artist; and HD covers, which are looked up on Apple's iTunes search the same way. With Claude Code turned on, the usage page also has Claude Code look up its own limits. Divi never sees that sign-in.
 
 ## Build and run
 
