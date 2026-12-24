@@ -57,10 +57,10 @@ public sealed partial class TaskbarWindow
             ? background switch
             {
                 TaskbarBackground.Opaque => new SolidColorBrush(Tint(0xFF, 0x0E0E10)),
-                TaskbarBackground.Translucent => new SolidColorBrush(Tint(0x66, 0x0A0E12)),
+                TaskbarBackground.Translucent => new SolidColorBrush(Tint(Windows10.Here ? (byte)0xD0 : (byte)0x66, 0x0A0E12)),
                 _ => Brushes.Transparent,
             }
-            : isGlass ? new LinearGradientBrush(Tint(0x5C, 0x101820), Tint(0x7A, 0x060C10), 90) : new SolidColorBrush(Tint(alpha, 0));
+            : isGlass ? new LinearGradientBrush(Tint(Windows10.Here ? (byte)0xC4 : (byte)0x5C, 0x101820), Tint(Windows10.Here ? (byte)0xD6 : (byte)0x7A, 0x060C10), 90) : new SolidColorBrush(Tint(alpha, 0));
         Brush edge = isGlass ? new LinearGradientBrush(Tint(0x78, 0xFFFFFF), Tint(0x28, 0xFFFFFF), 90) : new SolidColorBrush(Tint(full ? (byte)0x30 : (byte)0x50, 0xFFFFFF));
         if (fill.CanFreeze) fill.Freeze();
         edge.Freeze();
@@ -81,8 +81,8 @@ public sealed partial class TaskbarWindow
         _batteryButton = Press(_battery, double.NaN, "Battery", () => Keys(WinKey, A));
         _batteryButton.Padding = new(0);
         _batteryButton.Margin = new(5, 0, 3, 0);
-        var status = Row(_caret, Press(_network, 36, "Network", () => Keys(WinKey, A)), Press(_sound, 36, "Sound", () => Keys(WinKey, A)), _batteryButton);
-        var bell = Press(new Icon("bell", 20), 40, "Notifications", () => Keys(WinKey, N));
+        var status = Row(_caret, Press(_network, 36, "Network", OpenNetwork), Press(_sound, 36, "Sound", OpenSound), _batteryButton);
+        var bell = Press(new Icon("bell", 20), 40, "Notifications", OpenNotifications);
 
         _bar = new StackPanel
         {
@@ -102,7 +102,7 @@ public sealed partial class TaskbarWindow
                 // The big time stays in the middle, the apps start at the left.
                 _time = new TextBlock { FontSize = 24, FontWeight = FontWeights.Bold };
                 status.Children.Add(bell);
-                Add(new Spread { Children = { apps, (_clock = Press(_time, double.NaN, "Calendar", () => Keys(WinKey, N))), end } }, new(10, 0, 18, 0), full: true);
+                Add(new Spread { Children = { apps, (_clock = Press(_time, double.NaN, "Calendar", OpenCalendar)), end } }, new(10, 0, 18, 0), full: true);
             }
             else
             {
@@ -120,7 +120,7 @@ public sealed partial class TaskbarWindow
             status.Children.Add(bell);
             // Apps, music, time: each only as wide as it needs. The room around a part is its own, so it goes when the part does.
             _music.Margin = new(16, 0, 0, 0);
-            _clock = Press(_time, double.NaN, "Calendar", () => Keys(WinKey, N));
+            _clock = Press(_time, double.NaN, "Calendar", OpenCalendar);
             _clock.Margin = new(12, 0, 10, 0);
             Add(Row(apps, music, _clock, _today, status), new(18, 0, 16, 0));
         }
@@ -188,7 +188,7 @@ public sealed partial class TaskbarWindow
         _time.FontSize = 15;
         _time.FontWeight = FontWeights.Bold;
         _time.TextAlignment = _date.TextAlignment = TextAlignment.Center;
-        var button = Press(words, double.NaN, "Calendar", () => Keys(WinKey, N));
+        var button = Press(words, double.NaN, "Calendar", OpenCalendar);
         button.Margin = new(7, 0, 6, 0);
         return _clock = button;
     }
@@ -295,7 +295,16 @@ public sealed partial class TaskbarWindow
 
     private void ReadApps()
     {
-        if (!_closing && !_demo && _dragging is null) ShowApps(OpenApps.Read(_settings.TaskbarPins ?? []), Native.GetForegroundWindow());
+        if (_closing || _demo || _dragging is not null) return;
+        var pins = _settings.TaskbarPins ?? [];
+        var apps = OpenApps.Read(pins, _settings.TaskbarPrograms);
+        if (OpenApps.Learn(apps) is var (pin, program))
+        {
+            // Remembered for good, but only for what is still pinned.
+            _settings.TaskbarPrograms = new((_settings.TaskbarPrograms ?? []).Where(p => p.Key != pin && pins.Contains(p.Key))) { [pin] = program };
+            apps = OpenApps.Read(pins, _settings.TaskbarPrograms);
+        }
+        ShowApps(apps, Native.GetForegroundWindow());
     }
 
     private void ShowApps(List<BarApp> apps, IntPtr front)

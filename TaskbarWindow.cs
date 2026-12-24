@@ -91,7 +91,9 @@ public sealed partial class TaskbarWindow : Window
         _barMessage = RegisterWindowMessage("DiviBar");
         RegisterShellHookWindow(_handle);
 
-        _settings.TaskbarPins ??= OpenApps.WindowsPins();
+        var pins = _settings.TaskbarPins ?? OpenApps.WindowsPins();
+        var tidy = OpenApps.Tidy(pins);
+        if (_settings.TaskbarPins is null || !tidy.SequenceEqual(pins)) _settings.TaskbarPins = tidy;
         RealTaskbar.Hide();
         Reserve();
         ReadApps();
@@ -292,6 +294,7 @@ public sealed partial class TaskbarWindow : Window
 
     private void Watch()
     {
+        PutOverflowAway();
         ShowTime();
         if (Environment.TickCount64 - _batteryReadAt > 30_000) ShowBattery();
         RealTaskbar.KeepHidden();
@@ -351,7 +354,7 @@ public sealed partial class TaskbarWindow : Window
     }
 
     /// <summary>The parts of Windows that the bar's buttons open.</summary>
-    private static bool IsPanel(IntPtr window) => AppWatch.ClassOf(window) is "ControlCenterWindow" or "Windows.UI.Core.CoreWindow" or "TopLevelWindowForOverflowXamlIsland" or "Shell_TrayWnd" or "#32768";
+    private static bool IsPanel(IntPtr window) => AppWatch.ClassOf(window) is "ControlCenterWindow" or "Windows.UI.Core.CoreWindow" or "TopLevelWindowForOverflowXamlIsland" or Windows10.Overflow or "Shell_TrayWnd" or "#32768";
 
     /// <summary>
     /// The hidden icons of other programs, in Windows' own little window, without its taskbar.
@@ -360,6 +363,7 @@ public sealed partial class TaskbarWindow : Window
     internal async void HiddenIcons()
     {
         if (_opening) return;
+        if (Windows10.Here) { await HiddenIconsOn10(); return; }
         _opening = true;
         try
         {
@@ -409,6 +413,45 @@ public sealed partial class TaskbarWindow : Window
         }
 
         static bool IsOverflow(IntPtr window) => AppWatch.ClassOf(window) == "TopLevelWindowForOverflowXamlIsland";
+    }
+
+    private IntPtr _overflow10, _overflowFront;
+
+    private async Task HiddenIconsOn10()
+    {
+        if (_overflow10 != IntPtr.Zero && IsWindowVisible(_overflow10)) { Windows10.Hide(_overflow10); _overflow10 = IntPtr.Zero; return; } // A second click closes it.
+        _opening = true;
+        try
+        {
+            var window = await Windows10.OpenOverflow();
+            if (window == IntPtr.Zero || _closing) return;
+            PlaceOverflow(window);
+            Native.SetForegroundWindow(window);
+            (_overflow10, _overflowFront) = (window, Native.GetForegroundWindow());
+        }
+        finally { _opening = false; }
+    }
+
+    /// <summary>On Windows 10: closes it when something else is used, in case Windows does not.</summary>
+    private void PutOverflowAway()
+    {
+        if (_overflow10 == IntPtr.Zero || _opening) return;
+        var front = Native.GetForegroundWindow();
+        if (IsWindowVisible(_overflow10) && (front == IntPtr.Zero || front == _overflow10 || front == _overflowFront || AppWatch.ClassOf(front) == "#32768")) return; // An icon's own menu may be open.
+        Windows10.Hide(_overflow10);
+        _overflow10 = IntPtr.Zero;
+    }
+
+    // The panels of Windows. Windows 10 has others than Windows 11, and other keys for them.
+    private static void OpenNotifications() { if (Windows10.Here) Keys(WinKey, A); else Keys(WinKey, N); }
+    private static void OpenCalendar() { if (Windows10.Here) Keys(WinKey, Alt, D); else Keys(WinKey, N); }
+    private static void OpenNetwork() { if (Windows10.Here) QuickControls.Open("ms-availablenetworks:"); else Keys(WinKey, A); }
+    private async void OpenSound()
+    {
+        if (!Windows10.Here) { Keys(WinKey, A); return; }
+        var at = _sound.PointToScreen(new(_sound.ActualWidth / 2, 0));
+        double top = ((FrameworkElement)_bar.Children[^1]).PointToScreen(new(0, 0)).Y;
+        await Windows10.OpenVolume((int)at.X, (int)top - 10);
     }
 
     /// <summary>Windows puts the little window where its own arrow would be. It goes right above Divi's arrow instead.</summary>
@@ -500,6 +543,10 @@ public sealed partial class TaskbarWindow : Window
 
 #if DEBUG
     internal int OverflowMoves;
+    internal IntPtr Overflow10 => _overflow10;
+    internal void LookAround() => PutOverflowAway();
+    internal bool GlassNow => _glass is not null;
+    internal FrameworkElement CaretNow => _caret!;
 #endif
 
     private delegate void WinEventProc(IntPtr hook, uint happened, IntPtr window, int thing, int child, uint thread, uint time);
@@ -515,7 +562,7 @@ public sealed partial class TaskbarWindow : Window
     /// <summary>What a click on the cover does: the island's music page.</summary>
     internal Action? OpenMusic { get; set; }
 
-    private const byte WinKey = 0x5B, B = 0x42, Escape = 0x1B;
+    private const byte WinKey = 0x5B, B = 0x42, Escape = 0x1B, Alt = 0x12;
 
     private static void Keys(params byte[] keys)
     {

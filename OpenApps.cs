@@ -28,7 +28,8 @@ public static partial class OpenApps
     private static readonly Dictionary<string, Task<BitmapSource?>> Pictures = [];
     private static readonly SemaphoreSlim OneByOne = new(1);
 
-    public static List<BarApp> Read(IReadOnlyList<string> pins)
+    /// <param name="programs">Pins whose windows come from another program, see <see cref="Learn"/>.</param>
+    public static List<BarApp> Read(IReadOnlyList<string> pins, IReadOnlyDictionary<string, string>? programs = null)
     {
         var windows = Windows();
         var apps = new List<BarApp>();
@@ -37,10 +38,18 @@ public static partial class OpenApps
             if (Describe(pin) is not { } info) continue;
             var mine = windows.Where(w => Belongs(w, info.Id, info.Path)).ToList();
             windows.RemoveAll(mine.Contains);
-            apps.Add(new(pin, pin, info.Name, pin.StartsWith("app:") ? AppList + pin[4..] : pin, mine));
+            apps.Add(new(pin, pin, info.Name, pin.StartsWith("app:") ? AppList + pin[4..] : Current(pin), mine));
+        }
+        // Only for windows that are left, so no pin loses its own.
+        for (int i = 0; i < apps.Count && programs is not null; i++)
+        {
+            if (apps[i].Windows.Count > 0 || !programs.TryGetValue(apps[i].Key, out string? program)) continue;
+            var mine = windows.Where(w => !IsWebApp(w) && SameProgram(w.Path, program)).ToList();
+            windows.RemoveAll(mine.Contains);
+            apps[i] = apps[i] with { Windows = mine };
         }
         // In no lasting order: the bar keeps each app where it first appeared.
-        foreach (var group in windows.GroupBy(w => w.Id ?? w.Path.ToLowerInvariant()))
+        foreach (var group in windows.GroupBy(w => w.Id ?? Stable(w.Path).ToLowerInvariant()))
         {
             var first = group.First();
             var (name, picture) = Describe(first);
@@ -51,10 +60,10 @@ public static partial class OpenApps
 
     private static bool Belongs(OpenWindow window, string? id, string path)
     {
-        bool webApp = window.Id?.Contains("._crx_") == true; // An installed website has its own picture.
+        bool webApp = IsWebApp(window); // An installed website has its own picture.
         if (id is not null && window.Id is not null)
             return window.Id.Equals(id, StringComparison.OrdinalIgnoreCase) || !webApp && window.Id.StartsWith(id + ".", StringComparison.OrdinalIgnoreCase);
-        return !webApp && path != "" && window.Path.Equals(path, StringComparison.OrdinalIgnoreCase);
+        return !webApp && SameProgram(window.Path, path);
     }
 
     // ---- Pins ---------------------------------------------------------------
@@ -89,20 +98,20 @@ public static partial class OpenApps
 
     /// <summary>What to remember when this open app gets pinned.</summary>
     public static string PinFor(BarApp app) =>
-        app.Picture.StartsWith(AppList) ? "app:" + app.Picture[AppList.Length..] : app.Windows[0].Path;
+        app.Picture.StartsWith(AppList) ? "app:" + app.Picture[AppList.Length..] : Current(app.Windows[0].Path);
 
     private static (string? Id, string Path, string Name)? Describe(string pin)
     {
         if (PinInfo.TryGetValue(pin, out var known)) return known;
         (string?, string, string)? info = null;
         if (pin.StartsWith("app:")) { if (NameOf(AppList + pin[4..]) is { } name) info = (pin[4..], "", name); }
-        else if (File.Exists(pin))
+        else if (File.Exists(Current(pin)))
         {
             bool link = pin.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase);
-            string target = link ? Property(pin, TargetKey) ?? "" : pin;
+            string target = link ? Opens(Property(pin, TargetKey) ?? "", Property(pin, ArgumentsKey) ?? "") : Current(pin);
             string? id = link ? Property(pin, IdKey) : null;
             if (id is null && (target == "" && link || target.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase))) id = Explorer;
-            info = (id, target, link ? Path.GetFileNameWithoutExtension(pin) : AppWatch.Called(pin, Path.GetFileNameWithoutExtension(pin)));
+            info = (id, target, link ? Path.GetFileNameWithoutExtension(pin) : AppWatch.Called(target, Path.GetFileNameWithoutExtension(pin)));
         }
         return PinInfo[pin] = info;
     }
@@ -177,7 +186,11 @@ public static partial class OpenApps
         foreach (var window in app.Windows) PostMessage(window.Handle, 0x10, IntPtr.Zero, IntPtr.Zero);
     }
 
-    public static void Launch(BarApp app) => Start(app.Picture);
+    public static void Launch(BarApp app)
+    {
+        Expect(app);
+        Start(app.Picture);
+    }
 
     public static void Start(string what)
     {
@@ -241,6 +254,7 @@ public static partial class OpenApps
     }
 
     private static readonly PropertyKey IdKey = new(new("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 5);
+    private static readonly PropertyKey ArgumentsKey = new(new("436F2667-14E2-4FEB-B30A-146C53B5B674"), 100);
     private static readonly PropertyKey TargetKey = new(new("B9B4B3FC-2B51-4A42-B5D8-324146AFCF25"), 2);
 
     private static string? IdOf(IntPtr window)

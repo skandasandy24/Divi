@@ -42,6 +42,8 @@ public partial class SettingsWindow : Window
             "Window animations: click an open app on the Divi taskbar and its window glides, folds, melts or flies into the icon and back. Eleven styles under Appearance, Taskbar.",
             "The taskbar designs are in the same order as the island's",
             "Closing an app from the Divi taskbar no longer ends apps that keep running in the background",
+            "Pinned apps such as Discord no longer get a second icon on the Divi taskbar when they open, and pins survive the app's updates",
+            "Windows 10: the Divi taskbar's hidden icons, notifications, calendar, network and sound buttons open the panels of Windows 10",
         ]),
         new("0.16.0", "23 Dec 2026",
         [

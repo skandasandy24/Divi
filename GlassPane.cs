@@ -50,6 +50,7 @@ internal sealed class GlassPane : IDisposable
     /// <summary>Null on a Windows that cannot do this. The bar is then only tinted.</summary>
     public static GlassPane? Create()
     {
+        if (Windows10.Here) return null; // It only blurs behind another window from Windows 11 on. The bar gets a stronger tint instead.
         try { var pane = new GlassPane(); CrashLog.Note("Glass made"); return pane; }
         catch (Exception e) { CrashLog.Note($"Glass could not be made: {e.GetType().Name} 0x{e.HResult:X8}"); return null; }
     }

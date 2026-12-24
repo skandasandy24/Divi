@@ -107,6 +107,8 @@ public sealed class Settings : INotifyPropertyChanged
     public TaskbarLook TaskbarLook { get; set => Set(ref field, Enum.IsDefined(value) ? value : default); }
     /// <summary>Pinned apps in order, see <see cref="BarApp"/>. Null until they are taken over from Windows.</summary>
     public List<string>? TaskbarPins { get; set => Set(ref field, value); }
+    /// <summary>Pins that open their window from another program, with that program.</summary>
+    public Dictionary<string, string>? TaskbarPrograms { get; set => Set(ref field, value); }
     /// <summary>Apps at the left instead of in the middle.</summary>
     public bool TaskbarLeft { get; set => Set(ref field, value); }
     /// <summary>The bar slides away and comes back when the mouse touches the bottom of the screen.</summary>
