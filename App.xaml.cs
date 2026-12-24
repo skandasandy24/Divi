@@ -22,6 +22,9 @@ public partial class App : Application
             Environment.Exit(0);
             return;
         }
+#if DEBUG
+        if (e.Args is ["--release-files", var zip, var folder, ..]) Environment.Exit(Patch.Release(zip, folder, e.Args[3..]));
+#endif
         CrashLog.Start(this);
 #if DEBUG
         if (DebugUpdates.Run(this) || DebugShots.Run(this, e.Args)) return;

@@ -8,9 +8,14 @@ using System.Text.RegularExpressions;
 
 namespace Divi;
 
+/// <summary>A file of a release, with its checksum from GitHub.</summary>
+internal sealed record ReleaseFile(string Name, string Url, long Size, string Sha256);
+
 /// <summary>A version on GitHub that has a ZIP with a checksum.</summary>
 internal sealed record DiviRelease(Version Version, DateTime Published, string Notes, string Url, long Size, string Sha256)
 {
+    /// <summary>Says what is in the ZIP and which patches there are. From 0.16.2 on.</summary>
+    public ReleaseFile? Parts { get; init; }
     /// <summary>The same version published again with other files counts as something new.</summary>
     public string Key => $"{Version} {Sha256}";
     public override string ToString() => $"{Version}  ·  {Published.ToLocalTime():d MMM yyyy}";
@@ -39,7 +44,7 @@ internal static class Updater
 {
     public const string FinishArgument = "--finish-update";
     public const string Page = "https://github.com/skandasandy24/Divi/releases";
-    private const long MaxSize = 400_000_000;
+    private const long MaxSize = 400_000_000, MaxParts = 1_000_000;
     /// <summary>The first version with this updater. Older ones can't update themselves.</summary>
     public static readonly Version First = new(0, 16, 0);
 
@@ -72,6 +77,10 @@ internal static class Updater
     public static DiviRelease? Installing { get; private set; }
     /// <summary>0 to 1.</summary>
     public static double Progress { get; private set; }
+    /// <summary>How much there is to download, in bytes. 0 until that is known.</summary>
+    public static long Downloading { get; private set; }
+    /// <summary>The last reinstallation found nothing new.</summary>
+    public static bool NothingNew { get; private set; }
     /// <summary>What went wrong last, in words for the user. Empty when all is well.</summary>
     public static string Problem { get; private set; } = "";
 
@@ -96,6 +105,7 @@ internal static class Updater
         if (Checking || Installing is not null) return false;
         Checking = true;
         Problem = "";
+        NothingNew = false;
         Changed?.Invoke();
         try
         {
@@ -138,17 +148,21 @@ internal static class Updater
             var tag = Regex.Match(r.GetProperty("tag_name").GetString() ?? "", @"^v(\d{1,4}\.\d{1,4}\.\d{1,4})$");
             if (!tag.Success) continue;
             string number = tag.Groups[1].Value;
+            DiviRelease? release = null;
+            ReleaseFile? parts = null;
             foreach (var a in r.GetProperty("assets").EnumerateArray())
             {
                 string url = a.GetProperty("browser_download_url").GetString() ?? "";
                 string sum = a.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString()! : "";
                 long size = a.GetProperty("size").GetInt64();
-                if (a.GetProperty("name").GetString() != $"Divi-{number}.zip" || !url.StartsWith(Downloads, StringComparison.Ordinal)
+                string? name = a.GetProperty("name").GetString();
+                if (name != $"Divi-{number}.zip" && name != $"Divi-{number}.json" || !url.StartsWith(Downloads, StringComparison.Ordinal)
                     || !Regex.IsMatch(sum, "^sha256:[0-9a-f]{64}$") || size is <= 0 or > MaxSize) continue;
+                if (name.EndsWith(".json")) { if (size <= MaxParts) parts = new(name, url, size, sum[7..]); continue; }
                 string notes = r.TryGetProperty("body", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString()! : "";
-                found.Add(new(Version.Parse(number), r.GetProperty("published_at").GetDateTime(), Plain(notes), url, size, sum[7..]));
-                break;
+                release = new(Version.Parse(number), r.GetProperty("published_at").GetDateTime(), Plain(notes), url, size, sum[7..]);
             }
+            if (release is not null) found.Add(release with { Parts = parts });
         }
         return found.OrderByDescending(r => r.Version).ToList();
     }
@@ -172,21 +186,41 @@ internal static class Updater
     public static async Task<bool> Install(DiviRelease release)
     {
         if (Installing is not null) return false;
-        (Installing, Progress, Problem) = (release, 0, "");
+        (Installing, Progress, Problem, Downloading, NothingNew) = (release, 0, "", 0, false);
         using var stop = _stop = new CancellationTokenSource();
         Changed?.Invoke();
-        string zip = Path.Combine(DownloadFolder, $"{Guid.NewGuid():N}.zip");
+        string zip = Path.Combine(DownloadFolder, $"{Guid.NewGuid():N}.zip"), patch = Path.ChangeExtension(zip, ".patch");
         bool done = false;
         try
         {
             Directory.CreateDirectory(DownloadFolder);
-            await Download(release, zip, stop.Token);
+            string exe = Environment.ProcessPath!;
+            if (await ReadParts(release, stop.Token) is { } parts)
+            {
+                string mine = await Task.Run(() => Patch.Checksum(exe), stop.Token);
+                if (mine == parts.Program)
+                {
+                    // Exactly what a download would put here.
+                    (Memory.Program, Memory.Sha256) = (ProgramId(), release.Sha256);
+                    Save();
+                    NothingNew = true;
+                    return false;
+                }
+                if (parts.Patches.FirstOrDefault(p => p.From == mine) is { } fitting && await UsePatch(release, parts, fitting, patch, stop.Token))
+                {
+                    CrashLog.Note($"Update: {Running} is being replaced by {release.Version}, from a patch of {fitting.Size / 1000} KB");
+                    return done = true;
+                }
+            }
+            (Progress, Downloading) = (0, release.Size);
+            Changed?.Invoke();
+            await Download(new("", release.Url, release.Size, release.Sha256), zip, stop.Token);
             await Task.Run(() => PutInPlace(release, zip), CancellationToken.None);
             CrashLog.Note($"Update: {Running} is being replaced by {release.Version}");
             return done = true;
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { /* The user's choice. */ }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException || LostConnection(e))
         {
             Problem = "The download stopped. Check your internet connection and try again.";
         }
@@ -207,6 +241,7 @@ internal static class Updater
         finally
         {
             Remove(zip);
+            Remove(patch);
             _stop = null;
             if (!done) Installing = null;
             Changed?.Invoke();
@@ -214,7 +249,66 @@ internal static class Updater
         return false;
     }
 
-    private static async Task Download(DiviRelease release, string file, CancellationToken stop)
+    /// <summary>In the middle of a download this comes as a file error.</summary>
+    private static bool LostConnection(Exception e) => e is HttpIOException or IOException { InnerException: System.Net.Sockets.SocketException };
+
+    /// <summary>What the release says about itself, or null. The whole ZIP works without it.</summary>
+    private static async Task<UpdateParts?> ReadParts(DiviRelease release, CancellationToken stop)
+    {
+        if (release.Parts is not { } file) return null;
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);
+            limit.CancelAfter(TimeSpan.FromSeconds(20));
+            byte[] bytes = await Web.GetByteArrayAsync(file.Url, limit.Token);
+            if (bytes.Length != file.Size || Convert.ToHexStringLower(SHA256.HashData(bytes)) != file.Sha256) throw new InvalidDataException("checksum");
+            var parts = JsonSerializer.Deserialize<UpdateParts>(bytes);
+            return parts is { Program: not null, Patches: not null, Texts: not null, Size: > 0 and <= MaxSize } && parts.Zip == release.Sha256 ? parts : null;
+        }
+        catch (Exception e) when (!stop.IsCancellationRequested && e is HttpRequestException or OperationCanceledException or InvalidDataException or JsonException or IOException)
+        {
+            stop.ThrowIfCancellationRequested();
+            CrashLog.Note($"Update: the parts of {release.Version} could not be read, {e.GetType().Name}");
+            return null;
+        }
+    }
+
+    /// <summary>Makes the new version from this one.</summary>
+    /// <returns>False when that did not work and the whole ZIP is needed. Without a connection it throws: the ZIP would not come either.</returns>
+    private static async Task<bool> UsePatch(DiviRelease release, UpdateParts parts, PatchInfo info, string file, CancellationToken stop)
+    {
+        string name = $"Divi-{release.Version}-from-";
+        if (info.Size is <= 0 or > MaxSize || !Regex.IsMatch(info.Name, "^" + Regex.Escape(name) + "[0-9a-f]{12}\\.patch$")) return false;
+        string exe = Environment.ProcessPath!, folder = Path.GetDirectoryName(exe)!, fresh = Path.Combine(folder, $"Divi.new-{Guid.NewGuid():N}.exe");
+        try
+        {
+            Downloading = info.Size;
+            Changed?.Invoke();
+            await Download(new(info.Name, release.Url[..(release.Url.LastIndexOf('/') + 1)] + info.Name, info.Size, info.Sha256), file, stop);
+            await Task.Run(() =>
+            {
+                if (Patch.Apply(exe, file, fresh, parts.Size) != parts.Program) throw new InvalidDataException("the patch made something else");
+                CheckVersion(release, fresh);
+                foreach (var (text, content) in parts.Texts)
+                {
+                    if (Path.GetFileName(text) != text || !text.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) continue;
+                    string place = Path.Combine(folder, text);
+                    try { if (File.Exists(place)) File.WriteAllBytes(place, Convert.FromBase64String(content)); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { }
+                }
+                Swap(release, fresh);
+            }, CancellationToken.None);
+            return true;
+        }
+        catch (Exception e) when (!LostConnection(e) && e is InvalidDataException or IOException or HttpRequestException { StatusCode: not null })
+        {
+            CrashLog.Note($"Update: no patch to {release.Version}, the whole version instead: {e.Message}");
+            return false;
+        }
+        finally { Remove(fresh); }
+    }
+
+    private static async Task Download(ReleaseFile release, string file, CancellationToken stop)
     {
         // The time limit starts again with every piece that arrives, so a slow connection is fine.
         using var quiet = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -245,7 +339,7 @@ internal static class Updater
     private static void PutInPlace(DiviRelease release, string zip)
     {
         string exe = Environment.ProcessPath!, folder = Path.GetDirectoryName(exe)!;
-        string fresh = Path.Combine(folder, $"Divi.new-{Guid.NewGuid():N}.exe"), old = Path.Combine(folder, $"Divi.old-{Guid.NewGuid():N}.exe");
+        string fresh = Path.Combine(folder, $"Divi.new-{Guid.NewGuid():N}.exe");
         try
         {
             using (var archive = ZipFile.OpenRead(zip))
@@ -253,9 +347,7 @@ internal static class Updater
                 // Windows' own ZIP tools write \ between folders.
                 var program = archive.Entries.FirstOrDefault(e => NameOf(e) == "Divi.exe") ?? throw new InvalidDataException("no Divi.exe");
                 program.ExtractToFile(fresh);
-                var info = FileVersionInfo.GetVersionInfo(fresh);
-                if (info.ProductName != "Divi" || new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart) != release.Version)
-                    throw new InvalidDataException("another program or version");
+                CheckVersion(release, fresh);
 
                 // The texts beside it, where they are. They never hold the update up.
                 foreach (var text in archive.Entries.Where(e => NameOf(e).EndsWith(".txt", StringComparison.OrdinalIgnoreCase)))
@@ -266,26 +358,40 @@ internal static class Updater
                 }
             }
 
-            File.Move(exe, old);
-            try
-            {
-                File.Move(fresh, exe);
-                (Memory.Program, Memory.Sha256, Memory.Installed, Memory.Failed) = (ProgramId(), release.Sha256, release.Version.ToString(), "");
-                Save();
-                Process.Start(new ProcessStartInfo(old, [FinishArgument, Environment.ProcessId.ToString(), exe]) { UseShellExecute = false })?.Dispose();
-            }
-            catch (Exception)
-            {
-                Memory.Installed = Memory.Program = "";
-                Save();
-                Remove(exe);
-                File.Move(old, exe);
-                throw;
-            }
+            Swap(release, fresh);
         }
         finally { Remove(fresh); }
 
         static string NameOf(ZipArchiveEntry e) => e.FullName.Split('/', '\\')[^1];
+    }
+
+    private static void CheckVersion(DiviRelease release, string fresh)
+    {
+        var info = FileVersionInfo.GetVersionInfo(fresh);
+        if (info.ProductName != "Divi" || new Version(info.FileMajorPart, info.FileMinorPart, info.FileBuildPart) != release.Version)
+            throw new InvalidDataException("another program or version");
+    }
+
+    /// <summary>The new Divi.exe takes the place of this one, which stays beside it until the new one runs.</summary>
+    private static void Swap(DiviRelease release, string fresh)
+    {
+        string exe = Environment.ProcessPath!, old = Path.Combine(Path.GetDirectoryName(exe)!, $"Divi.old-{Guid.NewGuid():N}.exe");
+        File.Move(exe, old);
+        try
+        {
+            File.Move(fresh, exe);
+            (Memory.Program, Memory.Sha256, Memory.Installed, Memory.Failed) = (ProgramId(), release.Sha256, release.Version.ToString(), "");
+            Save();
+            Process.Start(new ProcessStartInfo(old, [FinishArgument, Environment.ProcessId.ToString(), exe]) { UseShellExecute = false })?.Dispose();
+        }
+        catch (Exception)
+        {
+            Memory.Installed = Memory.Program = "";
+            Save();
+            Remove(exe);
+            File.Move(old, exe);
+            throw;
+        }
     }
 
     /// <summary>The replaced Divi, started once more: opens the new one, or comes back itself if that doesn't start.</summary>
@@ -357,7 +463,7 @@ internal static class Updater
                     // Not while a version is being put in place.
                     if (Installing is not null) return true;
                     foreach (string file in Directory.GetFiles(folder, "Divi.old-*.exe").Concat(Directory.GetFiles(folder, "Divi.new-*.exe"))) Remove(file);
-                    if (Directory.Exists(DownloadFolder)) foreach (string file in Directory.GetFiles(DownloadFolder, "*.zip")) Remove(file);
+                    if (Directory.Exists(DownloadFolder)) foreach (string file in Directory.GetFiles(DownloadFolder, "*.zip").Concat(Directory.GetFiles(DownloadFolder, "*.patch"))) Remove(file);
                     return Directory.GetFiles(folder, "Divi.old-*.exe").Length > 0;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }

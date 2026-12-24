@@ -109,7 +109,7 @@ Click the pill to open it, and use the arrows or scroll on it to switch pages. T
 
 ## Updates
 
-Divi tells you when a new version is out. Settings, General, **Updates** has buttons to look for one, install it, reinstall the version you have, or go back to an older one. Versions before 0.16.0 don't have this yet: download the ZIP once more to get it.
+Divi tells you when a new version is out. Settings, General, **Updates** has buttons to look for one, install it, reinstall the version you have, or go back to an older one. From 0.16.2 on, updates download only what changed when that is possible. Versions before 0.16.0 have no update button yet: download the ZIP once more to get it.
 
 ## Privacy
 

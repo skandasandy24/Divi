@@ -25,9 +25,10 @@ public partial class SettingsWindow
     {
         var newer = Updater.Newer;
         bool busy = Updater.Checking || Updater.Installing is not null, changed = Updater.SameChanged;
-        UpdateNote.Text = Updater.Installing is { } now ? Updater.Progress < 1 ? $"Downloading {now.Version}, {Updater.Progress:P0} of {now.Size / 1_000_000} MB" : $"Installing {now.Version}. Divi closes and opens again."
+        UpdateNote.Text = Updater.Installing is { } now ? Updater.Downloading == 0 ? "Looking what is new…" : Updater.Progress < 1 ? $"Downloading {now.Version}, {Updater.Progress:P0} of {Size(Updater.Downloading)}" : $"Installing {now.Version}. Divi closes and opens again."
             : Updater.Checking ? "Looking for updates…"
             : Updater.Problem != "" ? Updater.Problem
+            : Updater.NothingNew ? $"You already have the latest {Updater.Running}. There was nothing to download."
             : newer is not null ? $"Divi {newer.Version} is available, from {newer.Published.ToLocalTime():d MMM yyyy}."
             : changed ? $"{Updater.Running} was improved after you installed it. Reinstall to get the changes."
             : Updater.Releases.Count > 0 ? $"You have the newest version. Last checked {Updater.Memory.LastCheck.ToLocalTime():d MMM, HH:mm}."
@@ -57,6 +58,7 @@ public partial class SettingsWindow
         }
         OlderList.IsEnabled = OlderButton.IsEnabled = !busy;
 
+        static string Size(long bytes) => bytes < 10_000_000 ? $"{Math.Max(0.1, bytes / 1e6):0.0} MB" : $"{bytes / 1_000_000} MB";
         static Visibility Seen(bool yes) => yes ? Visibility.Visible : Visibility.Collapsed;
     }
 

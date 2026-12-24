@@ -31,6 +31,11 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.2", "25 Dec 2026",
+        [
+            "Smaller updates: from this version on, Divi downloads only what changed instead of everything, when that is possible",
+            "Reinstall downloads nothing when you already have the latest",
+        ]),
         new("0.16.1", "24 Dec 2026",
         [
             "Settings are sorted by what they are for: General, Appearance, Features, Behaviour, and Alerts & apps",

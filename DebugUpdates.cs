@@ -90,7 +90,7 @@ internal static class DebugUpdates
                     if (what == "cancel") Updater.Changed += () => { if (Updater.Progress is > 0.1 and < 1) Updater.Cancel(); };
                     var pick = what is "newer" or "cancel" ? Updater.Newer : what == "same" ? Updater.Same : Updater.Older.First(r => "older " + r.Version == what);
                     bool done = await Updater.Install(pick!);
-                    Say($"{what}: done {done}, {Updater.Progress:P0}, problem '{Updater.Problem}'");
+                    Say($"{what}: done {done}, {Updater.Progress:P0}, problem '{Updater.Problem}', nothing new {Updater.NothingNew}, size {Updater.Downloading}");
                     if (done) break;
                 }
             }
