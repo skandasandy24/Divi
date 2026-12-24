@@ -117,6 +117,8 @@ public sealed class Settings : INotifyPropertyChanged
     public bool TaskbarShowDesktop { get; set => Set(ref field, value); } = true;
     /// <summary>An orange mark under an app that wants attention.</summary>
     public bool TaskbarFlash { get; set => Set(ref field, value); } = true;
+    /// <summary>Small live pictures of an app's windows while the mouse is on its icon.</summary>
+    public bool TaskbarPreviews { get; set => Set(ref field, value); } = true;
     public bool TaskbarMusic { get; set => Set(ref field, value); } = true;
     public bool TaskbarSeconds { get; set => Set(ref field, value); }
     /// <summary>The time and the date on the bar. With both off the clock goes away.</summary>

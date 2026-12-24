@@ -121,8 +121,11 @@ public sealed partial class TaskbarWindow : Window
         _glass = null;
         _animator?.Dispose();
         _animator = null;
+        _previews?.Close();
+        _previews = null;
         if (_demo) return;
         StopWatchingFront();
+        StopWatchingOverflow();
         DeregisterShellHookWindow(_handle);
         Release();
         RealTaskbar.Restore();
@@ -151,6 +154,7 @@ public sealed partial class TaskbarWindow : Window
             case nameof(Settings.Music) or nameof(Settings.TaskbarMusic): ShowSong(); break;
             case nameof(Settings.TaskbarPins) or nameof(Settings.TaskbarFlash): ReadApps(); break;
             case nameof(Settings.WindowAnimation): PrepareAnimator(); break;
+            case nameof(Settings.TaskbarPreviews): _previews?.Leave(now: true); foreach (var (_, button) in _buttons) button.ShowTip(!_settings.TaskbarPreviews); break;
             case nameof(Settings.TaskbarNames): _namesFit = true; ShowNames(); break;
             case nameof(Settings.TaskbarAutoHide):
                 if (_demo) break;
@@ -163,6 +167,7 @@ public sealed partial class TaskbarWindow : Window
     private void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
     {
         if (_closing) return;
+        _previews?.Leave(now: true);
         Place();
         if (!_demo) Reserve();
     });
@@ -225,6 +230,7 @@ public sealed partial class TaskbarWindow : Window
 
     private void SlideTo(double target, bool now = false)
     {
+        if (target != 0) _previews?.Leave(now: true);
         _slide.Target = target;
         if (now || !SystemParameters.ClientAreaAnimation)
         {
@@ -338,7 +344,7 @@ public sealed partial class TaskbarWindow : Window
     {
         if (!_settings.TaskbarAutoHide) return true;
         bool shown = _slide.Target == 0;
-        bool needed = _dragging is not null || _menu?.IsOpen == true || _opening || IsPanel(Native.GetForegroundWindow());
+        bool needed = _dragging is not null || _menu?.IsOpen == true || _opening || _previews?.Busy == true || IsPanel(Native.GetForegroundWindow());
         if (Native.GetCursorPos(out var at))
         {
             var dpi = VisualTreeHelper.GetDpi(this);
@@ -383,6 +389,7 @@ public sealed partial class TaskbarWindow : Window
             WatchOverflow(overflow);
             Keys(WinKey, B);
             await Task.Delay(220);
+            if (_closing) { Keys(Escape); return; }
             bool opened = await Task.Run(() =>
             {
                 try
@@ -410,7 +417,8 @@ public sealed partial class TaskbarWindow : Window
             if (_overflow != IntPtr.Zero && IsWindowVisible(_overflow)) PlaceOverflow(_overflow);
             Reveal();
             // Its own moves are over once it has shown; the hook goes a little later.
-            _ = Task.Delay(600).ContinueWith(_ => Dispatcher.BeginInvoke(StopWatchingOverflow));
+            var watch = _overflowWatch;
+            _ = Task.Delay(600).ContinueWith(_ => Dispatcher.BeginInvoke(() => { if (watch == _overflowWatch) StopWatchingOverflow(); }));
         }
 
         static bool IsOverflow(IntPtr window) => AppWatch.ClassOf(window) == "TopLevelWindowForOverflowXamlIsland";
@@ -479,45 +487,40 @@ public sealed partial class TaskbarWindow : Window
     }
 
     private bool _overFull;
-    private IntPtr _frontHook;
-    private WinEventProc? _frontChanged; // Kept alive while Windows can call it.
+    private WindowWatch? _frontWatch;
 
     /// <summary>Looks again the moment another window comes to the front, so the Windows key gets the bar at once.</summary>
     private void WatchFront()
     {
-        _frontChanged = (_, _, _, _, _, _, _) => { if (!_closing) Watch(); };
-        // Foreground changed (3), every process but this one, called on this thread without injecting anything.
-        _frontHook = SetWinEventHook(3, 3, IntPtr.Zero, _frontChanged, 0, 0, 0x0000 | 0x0002);
+        _frontWatch?.Dispose();
+        _frontWatch = new(3, 3, 0, (_, _) => { if (!_closing) Watch(); }); // Foreground changed (3).
     }
 
     private void StopWatchingFront()
     {
-        if (_frontHook == IntPtr.Zero) return;
-        UnhookWinEvent(_frontHook);
-        _frontHook = IntPtr.Zero;
-        _frontChanged = null;
+        _frontWatch?.Dispose();
+        _frontWatch = null;
     }
 
-    private IntPtr _overflowHook, _overflow;
-    private WinEventProc? _overflowMoved; // Kept alive while Windows can call it.
+    private IntPtr _overflow;
+    private WindowWatch? _overflowWatch;
 
     private void WatchOverflow(IntPtr overflow)
     {
-        StopWatchingOverflow();
+        _overflowWatch?.Dispose(); // From a click a moment ago.
         _overflow = overflow;
         GetWindowThreadProcessId(FindWindow("Shell_TrayWnd", null), out uint explorer);
-        _overflowMoved = (_, _, window, thing, _, _, _) =>
+        // Shown (0x8002) to moved (0x800B), only Explorer's windows.
+        _overflowWatch = new(0x8002, 0x800B, explorer, (window, thing) =>
         {
-            if (thing != 0 || AppWatch.ClassOf(window) != "TopLevelWindowForOverflowXamlIsland") return;
+            if (_closing || thing != 0 || AppWatch.ClassOf(window) != "TopLevelWindowForOverflowXamlIsland") return;
             _overflow = window;
             PlaceOverflow(window);
             if (IsWindowVisible(window) && InPlace(window)) Reveal();
 #if DEBUG
             OverflowMoves++;
 #endif
-        };
-        // Shown (0x8002) to moved (0x800B), only Explorer's windows, called on this thread without injecting anything.
-        _overflowHook = SetWinEventHook(0x8002, 0x800B, IntPtr.Zero, _overflowMoved, explorer, 0, 0x0000 | 0x0002);
+        });
     }
 
     private IntPtr _unseen;
@@ -536,10 +539,8 @@ public sealed partial class TaskbarWindow : Window
     private void StopWatchingOverflow()
     {
         Reveal();
-        if (_opening || _overflowHook == IntPtr.Zero) return;
-        UnhookWinEvent(_overflowHook);
-        _overflowHook = IntPtr.Zero;
-        _overflowMoved = null;
+        _overflowWatch?.Dispose();
+        _overflowWatch = null;
     }
 
 #if DEBUG
@@ -551,9 +552,6 @@ public sealed partial class TaskbarWindow : Window
     internal FrameworkElement CaretNow => _caret!;
 #endif
 
-    private delegate void WinEventProc(IntPtr hook, uint happened, IntPtr window, int thing, int child, uint thread, uint time);
-    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, WinEventProc proc, uint process, uint thread, uint flags);
-    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr window, int index);
     [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr window, int index, int value);
     [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr window, uint key, byte alpha, uint flags);

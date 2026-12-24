@@ -31,6 +31,12 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.3", "25 Dec 2026",
+        [
+            "Window previews: point at an open app on the Divi taskbar to see its windows side by side, click one to go to it or close it. The switch is under Behaviour, Taskbar.",
+            "Fixed: Divi could close by itself after quick clicks on the arrow for hidden icons",
+            "If Divi ever stops by itself, it opens again",
+        ]),
         new("0.16.2", "25 Dec 2026",
         [
             "Smaller updates: from this version on, Divi downloads only what changed instead of everything, when that is possible",

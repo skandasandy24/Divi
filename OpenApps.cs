@@ -183,8 +183,10 @@ public static partial class OpenApps
 
     public static void Close(BarApp app)
     {
-        foreach (var window in app.Windows) PostMessage(window.Handle, 0x10, IntPtr.Zero, IntPtr.Zero);
+        foreach (var window in app.Windows) Close(window.Handle);
     }
+
+    public static void Close(IntPtr window) => PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
 
     public static void Launch(BarApp app)
     {

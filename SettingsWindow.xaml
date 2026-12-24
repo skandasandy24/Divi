@@ -547,6 +547,7 @@
                         </DockPanel>
                     </Border>
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarAutoHide}" Content="Auto-hide" Tag="The bar slides away and comes back when the mouse touches the bottom of the screen. Windows then get the whole screen." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarPreviews}" Content="Window previews" Tag="Point at an open app to see its windows side by side. Click one to go to it, or close it with its X." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarShowDesktop}" Content="Show desktop corner" Tag="Click the far right corner of the screen to put every window away. Click it again to bring them back." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarFlash}" Content="Flash apps that need attention" Tag="An orange mark under the app" />
                     <TextBlock Style="{StaticResource Group}" Text="Good to know" />

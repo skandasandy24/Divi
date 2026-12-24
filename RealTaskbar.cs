@@ -12,6 +12,7 @@ namespace Divi;
 internal static class RealTaskbar
 {
     public const string GuardArgument = "--taskbar-guard";
+    private const string Crashed = "crashed";
     private const uint GetState = 4, SetState = 10;
 
     private static readonly string StatePath = Path.Combine(
@@ -70,25 +71,35 @@ internal static class RealTaskbar
     }
 
     /// <summary>A second Divi that does nothing but wait for the first one to end.</summary>
-    private static void StartGuard()
+    /// <param name="crashed">Divi is just stopping by itself, and the helper may come too late to see how it ends.</param>
+    internal static void StartGuard(bool crashed = false)
     {
         if (_guard is { HasExited: false }) return;
-        _guard = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, [GuardArgument, Environment.ProcessId.ToString()]) { UseShellExecute = false });
+        string[] told = [GuardArgument, Environment.ProcessId.ToString()];
+        _guard = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, crashed ? [.. told, Crashed] : told) { UseShellExecute = false });
     }
 
     public static bool Guard(string[] args)
     {
-        if (args is not [GuardArgument, var id]) return false;
-        try { Process.GetProcessById(int.Parse(id)).WaitForExit(); }
-        catch (Exception e) when (e is ArgumentException or FormatException or InvalidOperationException) { /* Already gone. */ }
+        if (args is not [GuardArgument, var id, .. var more]) return false;
+        int code = more is [Crashed] ? unchecked((int)0xE0434352) : 0; // An error that nothing caught, in .NET's words.
+        try
+        {
+            using var divi = Process.GetProcessById(int.Parse(id));
+            _ = divi.SafeHandle; // Held from now on: how it ended can only be asked with it.
+            divi.WaitForExit();
+            if (more is not [Crashed]) code = divi.ExitCode;
+        }
+        catch (Exception e) when (e is ArgumentException or FormatException or InvalidOperationException or System.ComponentModel.Win32Exception) { /* Already gone. */ }
 
         // If Explorer is restarting, wait for its taskbar. A Divi that was started anew looks after it itself.
         for (int i = 0; i < 60 && Changed; i++)
         {
             if (Mutex.TryOpenExisting(App.InstanceName, out var other)) { other.Dispose(); break; }
             Restore();
-            Thread.Sleep(500);
+            if (Changed) Thread.Sleep(500);
         }
+        Reopen.After(code);
         return true;
     }
 

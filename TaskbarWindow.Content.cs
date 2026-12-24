@@ -43,6 +43,7 @@ public sealed partial class TaskbarWindow
 
     private void Build()
     {
+        _previews?.Leave(now: true);
         var look = _settings.TaskbarLook;
         _buttons.Clear();
         _musicIsland = null;
@@ -334,6 +335,9 @@ public sealed partial class TaskbarWindow
         // While a menu of the bar itself is open, the app before it still counts as the one in front.
         if (_demo || !AppWatch.OwnedByDivi(front) || apps.Any(a => a.Windows.Any(w => w.Handle == front))) _front = front;
         _calling.Remove(_front);
+        var open = apps.SelectMany(a => a.Windows, (_, w) => w.Handle).ToHashSet();
+        _seen.RemoveAll(w => !open.Contains(w));
+        _seen.AddRange(open.Where(w => !_seen.Contains(w)).Reverse()); // Windows names the one used last first.
 
         bool first = _buttons.Count == 0;
         foreach (var gone in _buttons.Where(b => apps.All(a => a.Key != b.Button.Entry.Key)).ToList())
@@ -352,10 +356,13 @@ public sealed partial class TaskbarWindow
                 at = app.Pin is null ? _buttons.Count : Math.Min(i, _buttons.Count);
                 var before = at < _buttons.Count ? _buttons[at].Room : null;
                 var button = new AppButton(app, _settings.TaskbarLook, Body);
-                button.Clicked += Use;
-                button.MiddleClicked += b => OpenApps.Launch(b.Entry);
-                button.MenuWanted += AppMenu;
-                button.DragStarted += StartDrag;
+                button.Clicked += b => { _previews?.Leave(); Use(b); };
+                button.MiddleClicked += b => { _previews?.Leave(); OpenApps.Launch(b.Entry); };
+                button.MenuWanted += b => { _previews?.Leave(now: true); AppMenu(b); };
+                button.DragStarted += b => { _previews?.Leave(now: true); StartDrag(b); };
+                button.MouseEnter += (_, _) => { if (CanPreview) Previews.Point(button); };
+                button.MouseLeave += (_, _) => _previews?.Away(button);
+                button.ShowTip(!_settings.TaskbarPreviews);
                 button.Dragged += Drag;
                 button.Dropped += EndDrag;
                 var room = new Smooth(grow: !first) { Child = button };
@@ -366,9 +373,10 @@ public sealed partial class TaskbarWindow
         }
 
         // Names get another chance whenever the number of open apps changes.
-        int open = apps.Count(a => a.Windows.Count > 0);
-        if (open != _openCount) (_openCount, _namesFit) = (open, true);
+        int count = apps.Count(a => a.Windows.Count > 0);
+        if (count != _openCount) (_openCount, _namesFit) = (count, true);
         ShowNames();
+        _previews?.Refresh(_buttons.Select(b => b.Button));
     }
 
     private void ShowNames()
@@ -482,6 +490,22 @@ public sealed partial class TaskbarWindow
         _settings.TaskbarPins = pins;
     }
 
+    // ---- Pictures of the windows ---------------------------------------------
+
+    private WindowPreviews? _previews;
+    private WindowPreviews Previews => _previews ??= new(
+        () => ((FrameworkElement)_bar.Children[^1]).PointToScreen(new(0, 0)).Y / VisualTreeHelper.GetDpi(this).DpiScaleY,
+        _seen.IndexOf, UseWindow);
+    private readonly List<IntPtr> _seen = []; // Open windows in the order they came.
+    private bool CanPreview => _settings.TaskbarPreviews && !_closing && _dragging is null && _menu?.IsOpen != true && _slide.Target == 0;
+
+    /// <summary>A click on the picture of one window goes to that window.</summary>
+    private void UseWindow(AppButton button, IntPtr window)
+    {
+        if (!OpenApps.IsAway(window) || _settings.WindowAnimation == WindowAnimation.Off || !SystemParameters.ClientAreaAnimation || !MoveWindow(button, window, opening: true)) OpenApps.Activate(window);
+        _soon.Start();
+    }
+
     private void Use(AppButton button)
     {
         if (!Animate(button, Native.GetForegroundWindow())) OpenApps.Switch(button.Entry, Native.GetForegroundWindow());
@@ -521,7 +545,15 @@ public sealed partial class TaskbarWindow
         var window = !isFront ? windows[0].Handle : windows.Count == 1 ? front : windows[^1].Handle;
         bool opening = window != front;
         if (opening && !OpenApps.IsAway(window)) return false; // Only behind other windows.
+        return MoveWindow(button, window, opening);
+    }
 
+    /// <summary>Into its icon or out of it, with the chosen animation.</summary>
+    private bool MoveWindow(AppButton button, IntPtr window, bool opening)
+    {
+        PrepareAnimator();
+        if (_animator is null) return false;
+        if (_animator.IsMoving(window)) { _animator.Turn(window); return true; }
         var (icon, label) = button.ForAnimation();
         var (pixels, width) = WindowAnimator.Label(label, button.Entry.Name);
         double top = ((FrameworkElement)_bar.Children[0]).PointToScreen(new(0, 0)).Y;
@@ -599,6 +631,9 @@ public sealed partial class TaskbarWindow
     }
 
 #if DEBUG
+    internal WindowPreviews? PreviewsNow => _previews;
+    internal List<AppButton> ButtonsNow => [.. _buttons.Select(b => b.Button)];
+
     /// <summary>For test pictures: made-up apps with given pictures.</summary>
     internal void Demo(List<(BarApp App, ImageSource Picture)> apps, IntPtr front)
     {

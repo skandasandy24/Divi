@@ -225,7 +225,7 @@ internal sealed class AppButton : Grid
     private readonly bool _facet;
     private string _shown = "";
     private double _markWidth;
-    private bool _named, _dragging;
+    private bool _named, _dragging, _tipAlways = true;
     private Point? _downAt;
 
     public BarApp Entry { get; private set; }
@@ -320,8 +320,9 @@ internal sealed class AppButton : Grid
     public void Show(BarApp entry, bool active, bool calling)
     {
         Entry = entry;
-        if (!Equals(ToolTip, entry.Name)) ToolTip = _name.Text = entry.Name;
+        if (_name.Text != entry.Name) _name.Text = entry.Name;
         System.Windows.Automation.AutomationProperties.SetName(_button, entry.Name);
+        ShowTip(_tipAlways);
         if (_shown != entry.Picture) Load(_shown = entry.Picture);
 
         double width = entry.Windows.Count == 0 ? 0 : active ? (_facet ? 26 : 20) : _facet ? 7 : calling ? 12 : 5;
@@ -374,6 +375,16 @@ internal sealed class AppButton : Grid
             }
             return moves;
         }
+    }
+
+    internal ImageSource? PictureNow => _picture.Source;
+
+    /// <summary>The app's name in a small box. With previews on only for apps that are not open: the previews say more.</summary>
+    internal void ShowTip(bool always)
+    {
+        _tipAlways = always;
+        string? tip = always || Entry.Windows.Count == 0 ? Entry.Name : null;
+        if (!Equals(ToolTip, tip)) ToolTip = tip;
     }
 
     internal void ShowPicture(ImageSource picture)

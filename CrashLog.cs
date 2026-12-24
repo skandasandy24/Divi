@@ -22,7 +22,13 @@ internal static class CrashLog
     {
         app.DispatcherUnhandledException += (_, e) => Write("Divi stopped (main thread)", e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
             Write(e.IsTerminating ? "Divi stopped (background)" : "Error (background)", e.ExceptionObject as Exception);
+            // Only Divi's taskbar has the helper that opens Divi again from the start. Here is a last chance to call it.
+            if (!e.IsTerminating) return;
+            try { RealTaskbar.StartGuard(crashed: true); }
+            catch (Exception) { /* Then it stays closed. */ }
+        };
         TaskScheduler.UnobservedTaskException += (_, e) => Write("Error in a background task, Divi kept running", e.Exception);
 
         // Short notes of what happened around an error: a report then shows what came just before it.
