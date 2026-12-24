@@ -17,7 +17,8 @@ internal static class DebugShots
 {
     public static bool Run(Application app, string[] args)
     {
-        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--lyrics-screen" or "--covers") and var task, var folder, ..]) return false;
+        if (args is ["--example-window", _, ..]) { DebugWindows.Example(app, args[2..]); return true; }
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--taskbar-close" or "--taskbar-notch" or "--lyrics-screen" or "--covers" or "--system" or "--settings" or "--trio" or "--windows-art" or "--windows-live" or "--windows-seam" or "--windows-bar") and var task, var folder, ..]) return false;
         Directory.CreateDirectory(folder);
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -29,7 +30,268 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--covers" ? CoversTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--windows-bar" ? DebugWindows.Bar(app, folder) : task == "--windows-seam" ? DebugWindows.Seam(app, folder) : task == "--windows-art" ? DebugWindows.Art(app, folder) : task == "--windows-live" ? DebugWindows.Live(app, folder) : task == "--trio" ? TrioTest(app, folder) : task == "--settings" ? SettingsPages(app, folder) : task == "--system" ? SystemTest(app, folder) : task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-notch" ? DebugTaskbar.Notch(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-close" ? DebugTaskbar.Closing(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--covers" ? CoversTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+    }
+
+    /// <summary>The Trio design: every dot, sizes, opening frame by frame, clicks, and old settings files.</summary>
+    private static async Task TrioTest(Application app, string folder)
+    {
+        var log = new List<string>();
+        void Check(string what, bool good) => log.Add($"{(good ? "ok" : "WRONG")}: {what}");
+
+        Check("a Thread user gets Floating and keeps the rest", Settings.Read("{\"Design\":\"Thread\",\"PillSize\":1.15,\"AutoHide\":true}") is { Design: IslandDesign.Floating, PillSize: 1.15, AutoHide: true });
+        foreach (var design in Enum.GetValues<IslandDesign>())
+        {
+            string json = new Settings { Design = design, LeftDot = DotKind.Memory, RightDot = DotKind.None, TextSize = 1.1 }.Written();
+            Check($"{design} is saved and read", Settings.Read(json) is { LeftDot: DotKind.Memory, RightDot: DotKind.None, TextSize: 1.1 } back && back.Design == design);
+            if (design == IslandDesign.Trio) Check("older versions read it as Floating", json.Contains("\"Design\": \"Floating\""));
+        }
+
+        var settings = new Settings { Design = IslandDesign.Trio, BatteryAlerts = false };
+        var island = new MainWindow(settings) { IsDemo = true };
+        island.Show();
+        island.CheckBattery((76, false));
+        island.PretendLoad(0.23, 7.4, 16);
+        island.ShowUsageApps(true, true);
+        island.ShowUsage(new(1000, 2000, [new(62, 300, DateTime.Now.AddHours(2))], DateTime.Now, [new(94, 300, DateTime.Now.AddHours(1))], DateTime.Now));
+        await Shot(island, folder, "1-nothing-playing");
+        island.Media.LoadDemo(Cover());
+        await Shot(island, folder, "2-media-calendar", 3600);
+        Check("the middle keeps the time while media is a dot", island.IdleView.IsVisible && !island.CompactView.IsVisible);
+        (DotKind, DotKind)[] pairs = [(DotKind.Battery, DotKind.Timer), (DotKind.Processor, DotKind.Memory), (DotKind.Claude, DotKind.Codex), (DotKind.None, DotKind.Media), (DotKind.Calendar, DotKind.None), (DotKind.None, DotKind.None)];
+        foreach (var (left, right) in pairs)
+        {
+            (settings.LeftDot, settings.RightDot) = (left, right);
+            await Shot(island, folder, $"3-{left}-{right}", 500);
+            Check($"{left} and {right} shown", island.DotLeft.IsVisible == (left != DotKind.None) && island.DotRight.IsVisible == (right != DotKind.None));
+        }
+        bool Coloured(IslandDot dot) => dot.Now.Ink is SolidColorBrush { Color: { A: 255 } c } && !(c.R == c.G && c.G == c.B);
+        (settings.LeftDot, settings.RightDot) = (DotKind.Timer, DotKind.Codex);
+        island.PretendTimer(TimeSpan.FromMinutes(5));
+        await Shot(island, folder, "3b-timer-running", 1300);
+        Check($"timer dot counts: {island.DotLeft.Now.Text}, middle keeps the time", island.DotLeft.Now.Text.StartsWith("4:5") && !island.CompactTimer.IsVisible);
+        Check("timer and a nearly used limit have a coloured ring", Coloured(island.DotLeft) && Coloured(island.DotRight));
+        island.PretendTimer(TimeSpan.FromHours(3));
+        await Shot(island, folder, "3b-timer-long", 400);
+        island.StopTimer();
+        settings.RightDot = DotKind.Battery;
+        island.CheckBattery((12, false));
+        await Shot(island, folder, "3b-battery-low", 400);
+        Check("low battery is coloured", Coloured(island.DotRight));
+        island.CheckBattery((100, true));
+        await Shot(island, folder, "3b-battery-charging", 400);
+        Check("charging is coloured", Coloured(island.DotRight));
+        var ends = island.PretendLevels();
+        double Edge(IslandDot dot, bool right) => island.Left + dot.TransformToAncestor(island).TransformBounds(new Rect(dot.RenderSize)) switch { var r => right ? r.Right : r.Left };
+        Check($"side sliders stand clear of the dots", ends.Brightness - LevelWindow.Shoulder < Edge(island.DotLeft, false) - 8 && ends.Volume + LevelWindow.Shoulder > Edge(island.DotRight, true) + 8);
+        (settings.LeftDot, settings.RightDot) = (DotKind.None, DotKind.None);
+        await Task.Delay(400);
+        Check("without a media dot the music is in the middle", island.CompactView.IsVisible);
+        (settings.LeftDot, settings.RightDot) = (DotKind.Media, DotKind.Battery);
+        island.CheckBattery((100, true));
+        foreach (var (pill, text) in new[] { (Settings.MinPill, Settings.MinText), (Settings.MaxPill, Settings.MaxText) })
+        {
+            (settings.PillSize, settings.TextSize) = (pill, text);
+            await Shot(island, folder, $"4-size-{pill}");
+            var spot = island.DotRight.TransformToAncestor(island.Stage).TransformBounds(new Rect(island.DotRight.RenderSize));
+            Check($"size {pill}: dots inside the window", spot.Left > 0 && spot.Right < island.Stage.Width);
+        }
+        (settings.PillSize, settings.TextSize) = (1, 1);
+        settings.Transparency = 0.5;
+        await Shot(island, folder, "4-transparent");
+
+        // Opening and closing, as a strip of frames.
+        foreach (bool open in new[] { true, false })
+        {
+            island.SetOpen(open);
+            for (int i = 0; i < 6; i++) await Shot(island, folder, $"5-{(open ? "open" : "close")}-{i}", 45);
+            await Task.Delay(700);
+            Check(open ? "the dots are inside while open" : "the dots are back", open ? island.DotsNow == 0 && !island.DotLeft.IsVisible : island.DotsNow == 1 && island.DotLeft.IsVisible);
+        }
+        settings.Transparency = 0;
+        island.UsbAlert(["Example USB Mouse"], true);
+        await Shot(island, folder, "6-message");
+        Check("the dots are inside during a message", !island.DotLeft.IsVisible);
+        await Task.Delay(5500);
+        Check("and back after it", island.DotLeft.IsVisible);
+
+        foreach (var (kind, view) in new (DotKind, FrameworkElement)[] { (DotKind.Media, island.PlayerView), (DotKind.Calendar, island.CalendarView), (DotKind.Timer, island.CalendarView), (DotKind.Battery, island.ControlsView), (DotKind.Processor, island.SystemView), (DotKind.Memory, island.SystemView), (DotKind.Claude, island.UsageView), (DotKind.Codex, island.UsageView) })
+        {
+            settings.LeftDot = kind;
+            await Task.Delay(60);
+            var middle = island.DotLeft.TranslatePoint(new(island.DotLeft.ActualWidth / 2, island.DotLeft.ActualHeight / 2), island);
+            Check($"a click reaches the {kind} dot", island.InputHitTest(middle) is IslandDot);
+            island.DotLeft.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+            await Task.Delay(350);
+            Check($"{kind} opens its page", view.IsVisible && view.IsHitTestVisible);
+            island.SetOpen(false);
+            await Task.Delay(700);
+        }
+        foreach (var design in Enum.GetValues<IslandDesign>())
+        {
+            settings.Design = design;
+            await Task.Delay(500);
+            Check($"{design}: dots {(design == IslandDesign.Trio ? "shown" : "gone")}", island.DotRight.IsVisible == (design == IslandDesign.Trio));
+        }
+        settings.LeftDot = DotKind.Media;
+        await island.Comment(new(0, AppKind.Video, "Example App"));
+        await Task.Delay(900);
+        Check($"back after a greeting: {island.StateNow}", island.InPlace && island.DotLeft.IsVisible);
+
+        // Choosing in the settings.
+        var window = new SettingsWindow(island, settings) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = 0, ShowActivated = false, ShowInTaskbar = false };
+        window.Show();
+        window.GoTo("Appearance", "Dynamic Island");
+        (settings.LeftDot, settings.RightDot) = (DotKind.Media, DotKind.Calendar);
+        await Shot(window, folder, "7-settings");
+        window.LeftDotBox.SelectedIndex = (int)DotKind.Calendar;
+        Check($"picking the other side's dot swaps them: {settings.LeftDot}, {settings.RightDot}", (settings.LeftDot, settings.RightDot) == (DotKind.Calendar, DotKind.Media) && window.RightDotBox.SelectedIndex == (int)DotKind.Media);
+        window.RightDotBox.SelectedIndex = (int)DotKind.Memory;
+        Check("picking another", (settings.LeftDot, settings.RightDot) == (DotKind.Calendar, DotKind.Memory));
+        window.Designs.SelectedIndex = 0;
+        Check("the choices show only for Trio", window.DotsCard.Visibility == Visibility.Collapsed);
+        File.WriteAllLines(Path.Combine(folder, "trio.txt"), log);
+        app.Shutdown();
+    }
+
+    /// <summary>The settings outside the screen: a picture of every tab, and every switch and choice tried on example settings.</summary>
+    private static async Task SettingsPages(Application app, string folder)
+    {
+        var log = new List<string>();
+        var settings = new Settings();
+        var island = new MainWindow(settings) { IsDemo = true };
+        var window = new SettingsWindow(island, settings) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = 0, ShowActivated = false, ShowInTaskbar = false };
+        window.Show();
+        log.Add($"{(window.Tabs.Items.Count == 2 && window.StartupBox.IsVisible ? "ok" : "WRONG")}: opens with its tabs");
+        for (int i = 0; i < window.Pages.Children.Count; i++)
+        {
+            Open(window, i);
+            var page = (FrameworkElement)window.Pages.Children[i];
+            await Shot(window, folder, $"{i:00}", 350);
+            bool one = window.Pages.Children.OfType<FrameworkElement>().Count(p => p.Visibility == Visibility.Visible) == 1 && page.IsVisible;
+            log.Add($"{(one ? "ok" : "WRONG")}: {page.Uid} / {page.Tag}, {page.ActualHeight:F0} high of {window.Scroller.ViewportHeight:F0}");
+            if (page.ActualHeight > window.Scroller.ViewportHeight) { window.Scroller.ScrollToBottom(); await Shot(window, folder, $"{i:00}-end", 200); }
+        }
+
+        // Staying with the taskbar from page to page, and the button on its tabs.
+        window.GoTo("Appearance", "Taskbar");
+        window.Nav.SelectedIndex = 3;
+        log.Add($"{((string)window.Tabs.SelectedItem == "Taskbar" ? "ok" : "WRONG")}: Behaviour opens at the taskbar too");
+        window.ShowUpdates();
+        log.Add($"{(window.VersionText.IsVisible ? "ok" : "WRONG")}: the update message opens Updates");
+        window.GoTo("Behaviour", "Taskbar");
+        await Task.Delay(100);
+        var on = Below(window.Pages).OfType<Button>().First(b => b.IsVisible && b.Content as string == "Turn on");
+        on.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        await Task.Delay(100);
+        log.Add($"{(settings.Taskbar && !on.IsVisible ? "ok" : "WRONG")}: Turn on switches the taskbar on and goes away");
+
+        // Everything bound to a setting changes that setting, and only that one.
+        var all = typeof(Settings).GetProperties();
+        int tried = 0;
+        foreach (var box in Below(window.Pages).OfType<ToggleButton>().Concat(Hidden(window)).Distinct())
+        {
+            if (box.GetBindingExpression(ToggleButton.IsCheckedProperty)?.ResolvedSourcePropertyName is not { } name) continue;
+            var before = all.ToDictionary(p => p.Name, p => p.GetValue(settings));
+            box.IsChecked = box.IsChecked != true;
+            var changed = all.Where(p => !Equals(p.GetValue(settings), before[p.Name])).Select(p => p.Name).ToArray();
+            log.Add($"{(changed is [var only] && only == name ? "ok" : "WRONG")}: {name} -> {string.Join(", ", changed)}");
+            tried++;
+            box.SetCurrentValue(ToggleButton.IsCheckedProperty, (bool)before[name]!);
+        }
+        log.Add($"tried {tried}");
+        foreach (var (choice, read, want) in new (RadioButton, Func<object>, object)[]
+        {
+            (window.LargeChoice, () => settings.TaskbarSize, TaskbarSize.Large), (window.SmallChoice, () => settings.TaskbarSize, TaskbarSize.Small),
+            (window.OpaqueChoice, () => settings.TaskbarBackground, TaskbarBackground.Opaque), (window.TransparentChoice, () => settings.TaskbarBackground, TaskbarBackground.Transparent),
+            (window.QuickChoice, () => settings.HoverWait, HoverWait.Quick), (window.SlowChoice, () => settings.HoverWait, HoverWait.Slow),
+            ((RadioButton)window.BatteryChoices.Children[5], () => settings.TaskbarBatteryStyle, BatteryStyle.Pill),
+        })
+        {
+            choice.IsChecked = true;
+            log.Add($"{(Equals(read(), want) ? "ok" : "WRONG")}: choice {want}");
+        }
+        window.Designs.SelectedIndex = 2;
+        string looks = "";
+        for (int i = 0; i < 4; i++) { window.Looks.SelectedIndex = i; looks += $"{settings.TaskbarLook}: {window.LookNote.Text[..5]}; "; }
+        log.Add($"{(looks == "Glass: One f; Notch: Curve; Facet: Rises; Trio: Three; " ? "ok" : "WRONG")}: taskbar cards {looks}");
+        log.Add($"{(settings is { Design: IslandDesign.Facet, TaskbarLook: TaskbarLook.Trio } ? "ok" : "WRONG")}: design and look");
+        window.GoTo("Appearance", "Taskbar");
+        await Task.Delay(100);
+        // From every tab to every other page: what shows belongs to the page and the tab picked.
+        int moves = 0, mixed = 0;
+        for (int from = 0; from < window.Pages.Children.Count; from++)
+            for (int page = 0; page < window.Nav.Items.Count; page++)
+            {
+                Open(window, from);
+                window.Nav.SelectedIndex = page;
+                moves++;
+                var shown = window.Pages.Children.OfType<FrameworkElement>().Where(p => p.Visibility == Visibility.Visible).ToArray();
+                if (shown is not [var one] || one.Uid != window.PageTitle.Text || (string)one.Tag != (string)window.Tabs.SelectedItem) mixed++;
+            }
+        log.Add($"{(mixed == 0 ? "ok" : "WRONG")}: {moves} ways from tab to page, {mixed} showed something else");
+        window.GoTo("Appearance", "Taskbar");
+        window.AnimationNote.BringIntoView();
+        await Shot(window, folder, "animations", 900);
+        foreach (var style in Enum.GetValues<WindowAnimation>())
+        {
+            window.Animations.SelectedIndex = (int)style;
+            await Task.Delay(120);
+            string name = ((TextBlock)((StackPanel)((ListBoxItem)window.Animations.SelectedItem).Content).Children[1]).Text;
+            bool saved = Settings.Read(settings.Written()).WindowAnimation == style;
+            log.Add($"{(settings.WindowAnimation == style && saved && name.Replace(" ", "").Equals(style.ToString(), StringComparison.OrdinalIgnoreCase) ? "ok" : "WRONG")}: animation {name}: {window.AnimationNote.Text}");
+        }
+        log.Add($"{(Settings.Read("{}").WindowAnimation == WindowAnimation.Glide ? "ok" : "WRONG")}: settings from before get Glide");
+        window.Animations.SelectedIndex = (int)WindowAnimation.BlackHole;
+        await Shot(window, folder, "animations-playing", 650);
+        await Task.Delay(2500);
+        await Shot(window, folder, "animations-after", 100);
+
+        await SwitchTest(window, log);
+        await GuideTest(window, island, settings, folder, log);
+        File.WriteAllLines(Path.Combine(folder, "settings.txt"), log);
+        app.Shutdown();
+
+        // Tabs that were never open have no visuals yet, so these are found by their place in the page.
+        static IEnumerable<ToggleButton> Hidden(DependencyObject parent)
+        {
+            foreach (var child in LogicalTreeHelper.GetChildren(parent).OfType<DependencyObject>())
+            {
+                if (child is ToggleButton box) yield return box;
+                foreach (var inner in Hidden(child)) yield return inner;
+            }
+        }
+    }
+
+    /// <summary>The System page in every design and text size, with small and large numbers. No name may be cut off.</summary>
+    private static async Task SystemTest(Application app, string folder)
+    {
+        var log = new List<string>();
+        foreach (var design in Enum.GetValues<IslandDesign>())
+            foreach (double text in new[] { Settings.MinText, 1, Settings.MaxText })
+            {
+                var island = new MainWindow(new Settings { Design = design, TextSize = text }) { IsDemo = true };
+                island.Show();
+                island.SetOpen(true);
+                island.GoTo(MainWindow.Page.System);
+                foreach (bool large in new[] { false, true })
+                {
+                    island.ShowStats(large ? new(1, 127.6, 128, 3726, 3726, 88_800_000, 9_000_000) : new(0.11, 8.3, 15.8, 72, 237, 32_000, 4_000));
+                    await Shot(island, folder, $"{design}-{text:F1}-{(large ? "large" : "small")}", 450);
+                    foreach (var name in new[] { island.CpuName, island.MemoryName, island.DiskName, island.NetName })
+                    {
+                        var words = new FormattedText(name.Text, System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                            new Typeface(name.FontFamily, name.FontStyle, name.FontWeight, name.FontStretch), name.FontSize, Brushes.White, 1);
+                        log.Add($"{(words.Width <= name.ActualWidth + 1 ? "ok" : "CUT OFF")}: {design} {text:F1} '{name.Text}' {words.Width:F0} in {name.ActualWidth:F0}");
+                    }
+                    log.Add($"  dials: {island.MemoryGauge.Text} | {island.DiskGauge.Text} | {island.MemoryGauge.ToolTip} | {island.DiskGauge.ToolTip}");
+                }
+                island.Close();
+            }
+        var real = new SystemInfo().Read();
+        log.Add($"this PC: RAM {real.MemoryUsedGb:F1} of {real.MemoryTotalGb:F1}, {SystemInfo.Drive} {real.DiskFreeGb:F0} of {real.DiskTotalGb:F0} free");
+        File.WriteAllLines(Path.Combine(folder, "system.txt"), log);
+        app.Shutdown();
     }
 
     /// <summary>HD covers: which matches are taken and which are refused, then real look-ups of example songs.</summary>
@@ -233,7 +495,7 @@ internal static class DebugShots
         island.SetOpen(false);
 
         // Leaving for a game and coming back, as a strip of frames.
-        foreach (var design in new[] { IslandDesign.Notch, IslandDesign.Thread })
+        foreach (var design in new[] { IslandDesign.Notch, IslandDesign.Trio })
         {
             settings.Design = design;
             await Task.Delay(500);
@@ -480,12 +742,6 @@ internal static class DebugShots
                 level.Appear();
                 if (design == IslandDesign.Facet) await Shot(level, folder, $"8-moving-{atEdge}", 90);
                 await Shot(level, folder, $"8-{design}-{(atEdge ? "right" : "top")}");
-                if (design == IslandDesign.Thread)
-                {
-                    level.Follow(true);
-                    for (int i = 1; i <= 3; i++) await Shot(level, folder, $"8-Thread-opening-{atEdge}-{i}", 25);
-                    await Shot(level, folder, $"8-Thread-open-{atEdge}");
-                }
                 level.Leave();
                 await Task.Delay(300);
             }
@@ -503,7 +759,7 @@ internal static class DebugShots
         app2.Show();
         for (int i = 0; i < app2.Pages.Children.Count; i++)
         {
-            app2.Nav.SelectedIndex = i;
+            Open(app2, i);
             await Shot(app2, folder, $"9-app-{i}");
             if (app2.Pages.Children[i] is FrameworkElement page && page.ActualHeight > app2.Scroller.ViewportHeight)
             {
@@ -512,7 +768,7 @@ internal static class DebugShots
             }
         }
         // The size choice is a group of three, kept in code.
-        app2.Nav.SelectedIndex = 4;
+        app2.GoTo("Appearance", "Taskbar");
         app2.LargeChoice.IsChecked = true;
         string sizes = $"large {fresh.TaskbarSize}";
         app2.SmallChoice.IsChecked = true;
@@ -592,10 +848,33 @@ internal static class DebugShots
     private static async Task SettingsTest(SettingsWindow window, MainWindow island, Settings settings, string folder)
     {
         var log = new List<string>();
+        await SwitchTest(window, log);
+        await GuideTest(window, island, settings, folder, log);
+        await LimitsTest(folder, log);
+    }
+
+    private static IEnumerable<DependencyObject> Below(DependencyObject top)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(top); i++)
+        {
+            var child = VisualTreeHelper.GetChild(top, i);
+            yield return child;
+            foreach (var deeper in Below(child)) yield return deeper;
+        }
+    }
+
+    private static void Open(SettingsWindow window, int panel)
+    {
+        var page = (FrameworkElement)window.Pages.Children[panel];
+        window.GoTo(page.Uid, (string)page.Tag);
+    }
+
+    private static async Task SwitchTest(SettingsWindow window, List<string> log)
+    {
         int switches = 0, wrong = 0;
         for (int i = 0; i < window.Pages.Children.Count; i++)
         {
-            window.Nav.SelectedIndex = i;
+            Open(window, i);
             await Task.Delay(200);
             foreach (var box in Below(window.Pages.Children[i]).OfType<CheckBox>().Where(b => b.Style == window.FindResource("Switch")))
             {
@@ -615,7 +894,11 @@ internal static class DebugShots
         }
         log.Add($"switches {switches}, wrong {wrong}");
 
-        window.Nav.SelectedIndex = 2;
+    }
+
+    private static async Task GuideTest(SettingsWindow window, MainWindow island, Settings settings, string folder, List<string> log)
+    {
+        window.GoTo("Alerts & apps", "Apps");
         void Click(System.Windows.Controls.Primitives.ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Button Named(Panel body, string text) => Below(body).OfType<Button>().First(b => b.Content as string == text);
         void Check(string what, bool good) => log.Add($"{(good ? "ok" : "WRONG")}: {what}");
@@ -650,8 +933,8 @@ internal static class DebugShots
         Check("closing the guide hides it, and it opens at the same step", window.DiscordIdShown.Text == "" && window.Body2.Visibility == Visibility.Visible);
         Click(window.EyeButton);
         Click(window.ShowIdYes);
-        window.Nav.SelectedIndex = 1;
-        window.Nav.SelectedIndex = 2;
+        window.GoTo("Features", "Dynamic Island");
+        window.GoTo("Alerts & apps", "Apps");
         Check("another page hides it", window.DiscordIdShown.Text == "");
         Click(Named(window.Body2, "Next"));
         await Shot(window, folder, "D5");
@@ -662,6 +945,7 @@ internal static class DebugShots
         Check("back", window.Body3.Visibility == Visibility.Visible);
         Click(Named(window.Body3, "Next"));
         Click(window.ConnectButton);
+        island.Discord.Stop(); // The real Discord, if it is open, would refuse the example ID.
         Check("connect saves the ID", settings is { DiscordAppId: "123456789012345678", Discord: true });
         void Discord(DiscordLink state) => typeof(DiscordVoice).GetMethod("Set", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(island.Discord, [state]);
         Discord(DiscordLink.Asking);
@@ -675,6 +959,10 @@ internal static class DebugShots
         Check("stays open when refused", window.DiscordGuide.Visibility == Visibility.Visible);
         await Shot(window, folder, "D10-refused");
 
+    }
+
+    private static async Task LimitsTest(string folder, List<string> log)
+    {
         var before = await Task.Run(new Usage().Read);
         var began = DateTime.Now;
         await ClaudeLimits.Ask();
@@ -707,15 +995,6 @@ internal static class DebugShots
         log.Add($"integrations: claude {Connections.State("claude")}, codex {Connections.State("codex")}");
         File.WriteAllLines(Path.Combine(folder, "settings.txt"), log);
 
-        static IEnumerable<DependencyObject> Below(DependencyObject top)
-        {
-            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(top); i++)
-            {
-                var child = VisualTreeHelper.GetChild(top, i);
-                yield return child;
-                foreach (var deeper in Below(child)) yield return deeper;
-            }
-        }
     }
 
     /// <summary>Spelling of some words, and whether songs from a list (title, artist, seconds) are found. Never writes lyrics down.</summary>

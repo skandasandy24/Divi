@@ -172,12 +172,13 @@ public partial class MainWindow
 
         bool timing = _timer.Active;
         string clock = Clock(now);
-        IdleClock.Text = timing ? _timer.Text : clock;
-        IdleIcon.Visibility = timing ? Visibility.Visible : Visibility.Collapsed;
+        bool here = timing && !HasDot(DotKind.Timer); // Otherwise its dot counts down.
+        IdleClock.Text = here ? _timer.Text : clock;
+        IdleIcon.Visibility = here ? Visibility.Visible : Visibility.Collapsed;
         CompactClock.Text = BigClock.Text = HeaderClock.Text = clock;
         CompactTimer.Text = _timer.Text;
-        CompactTimer.Visibility = timing ? Visibility.Visible : Visibility.Collapsed;
-        Bars.Visibility = timing ? Visibility.Collapsed : Visibility.Visible;
+        CompactTimer.Visibility = here ? Visibility.Visible : Visibility.Collapsed;
+        Bars.Visibility = here ? Visibility.Collapsed : Visibility.Visible;
         HeaderClock.Visibility = _view == TodayView ? Visibility.Collapsed : Visibility.Visible;
         DateText.Text = now.ToString("dddd, d MMMM");
         if (timing) TimerText.Text = _timer.Text;
@@ -193,16 +194,12 @@ public partial class MainWindow
             SeekFill.Width = SeekBar.ActualWidth * (position / Media.Duration);
         }
 
-        double line = LineView.Width - 20;
-        LineFill.Background = timing ? Frozen(Orange) : _accent;
-        LineFill.Width = timing ? line * (_timer.Remaining / _timer.Length)
-            : known && Media.IsPlaying && _settings.Music ? line * (position / Media.Duration) : 0;
-
         if (IsLoaded && !IsDemo && Environment.TickCount64 - _lastSlowCheck > 1000)
         {
             _lastSlowCheck = Environment.TickCount64;
             CheckBattery(SystemInfo.Battery());
         }
+        UpdateDots();
     }
 
     private static string Format(TimeSpan t) =>
@@ -688,7 +685,7 @@ public partial class MainWindow
         if (_open && _page == Page.Usage) UpdateUsage();
     }
 
-    /// <summary>Only the apps that are switched on under Integrations have a place on the usage page.</summary>
+    /// <summary>Only the apps that are switched on under Alerts & apps have a place on the usage page.</summary>
     private void FindUsageApps() => ShowUsageApps(Connections.State("claude") == Link.On,
         // With another program in that place, Codex can't be switched on or off, so it stays.
         Connections.State("codex") is Link.On or Link.Taken);
@@ -713,6 +710,7 @@ public partial class MainWindow
 
     internal void ShowUsage(UsageNumbers usage)
     {
+        _lastUsage = usage;
         // New percentages come only now and then, so it says how old they are.
         ClaudeNote.Text = usage.Claude.Count == 0 ? usage.FiveHours > 0 ? $"{Short(usage.FiveHours)} tokens" : ""
             : _asking ? "updating…" : Age(usage.ClaudeAt);
@@ -747,16 +745,17 @@ public partial class MainWindow
     internal void ShowStats(Stats s)
     {
         CpuGauge.Show(s.Cpu, $"{s.Cpu * 100:F0}%");
-        MemoryGauge.Show(s.MemoryUsedGb / s.MemoryTotalGb, s.MemoryUsedGb.ToString(s.MemoryUsedGb < 100 ? "F1" : "F0", CultureInfo.InvariantCulture));
-        DiskGauge.Show(s.DiskFreeGb / s.DiskTotalGb, $"{s.DiskFreeGb:F0}");
+        MemoryGauge.Show(s.MemoryUsedGb / s.MemoryTotalGb, s.MemoryUsedGb.ToString(s.MemoryUsedGb < 100 ? "F1" : "F0", CultureInfo.InvariantCulture) + " GB");
+        DiskGauge.Show(s.DiskFreeGb / s.DiskTotalGb, $"{s.DiskFreeGb:F0} GB");
+        DiskName.Text = $"{SystemInfo.Drive} free";
         bool slow = s.DownPerSecond < 1e6;
         // The ring grows by the same step for every ten times the speed, up to 100 MB/s.
         NetGauge.Show(Math.Log10(1 + s.DownPerSecond) / 8, (s.DownPerSecond / (slow ? 1e3 : 1e6)).ToString(slow ? "F0" : "F1", CultureInfo.InvariantCulture));
         NetName.Text = slow ? "↓ KB/s" : "↓ MB/s";
 
         CpuGauge.ToolTip = $"{Environment.ProcessorCount} threads";
-        MemoryGauge.ToolTip = $"{s.MemoryUsedGb:F1} of {s.MemoryTotalGb:F0} GB in use";
-        DiskGauge.ToolTip = $"{s.DiskFreeGb:F0} of {s.DiskTotalGb:F0} GB free";
+        MemoryGauge.ToolTip = $"{s.MemoryUsedGb:F1} of {s.MemoryTotalGb:F0} GB of RAM in use";
+        DiskGauge.ToolTip = $"{s.DiskFreeGb:F0} of {s.DiskTotalGb:F0} GB free on {SystemInfo.Drive}";
         NetGauge.ToolTip = $"↓ {Speed(s.DownPerSecond)}, ↑ {Speed(s.UpPerSecond)}";
 
         static string Speed(double bytes) => bytes < 1e6 ? $"{bytes / 1e3:F0} KB/s" : $"{bytes / 1e6:F1} MB/s";

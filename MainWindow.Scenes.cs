@@ -251,7 +251,7 @@ public partial class MainWindow
         Geometry shape = IslandShape.Build(IslandDesign.Floating, new Rect(middle - w / 2, top, w, h), Math.Min(h / 2, _radius.Value + 10));
 
         // A floating island was never attached, so it has no neck.
-        bool attaches = _settings.Design != IslandDesign.Floating;
+        bool attaches = !IslandShape.Floats(_settings.Design);
         if (attaches && _joined && top >= Breaks)
         {
             // Pop: the neck snaps back to the roof and the island wobbles.
@@ -270,6 +270,7 @@ public partial class MainWindow
 
         _viewsShift.Y = top - IslandShape.TopGap(_settings.Design) + (h - SceneView.Height) / 2;
         if (_view != SceneView) _viewsShift.Y = top - IslandShape.TopGap(_settings.Design);
+        PlaceDots(w, h, top);
         // The words only show while there is room for them.
         SceneWords.Opacity = Math.Clamp((w / SceneView.Width - 0.72) / 0.22, 0, 1);
 

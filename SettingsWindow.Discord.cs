@@ -7,7 +7,7 @@ using System.Windows.Threading;
 
 namespace Divi;
 
-/// <summary>The Discord row under Integrations, with its guide that opens one step at a time.</summary>
+/// <summary>The Discord row under Alerts & apps, with its guide that opens one step at a time.</summary>
 public partial class SettingsWindow
 {
     private const string DiscordApps = "https://discord.com/developers/applications";

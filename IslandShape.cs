@@ -9,12 +9,15 @@ public static class IslandShape
     /// <summary>Attached designs run a little past the top of the screen so their outline has no top edge.</summary>
     private const double Above = -3;
 
-    public static double TopGap(IslandDesign design) => design == IslandDesign.Floating ? 8 : 0;
+    /// <summary>Not attached to the top of the screen.</summary>
+    public static bool Floats(IslandDesign design) => design is IslandDesign.Floating or IslandDesign.Trio;
+
+    public static double TopGap(IslandDesign design) => Floats(design) ? 8 : 0;
 
     public static Geometry Build(IslandDesign design, Rect box, double radius)
     {
         double l = box.Left, t = box.Top, r = box.Right, b = box.Bottom, w = box.Width, h = box.Height;
-        if (design == IslandDesign.Floating)
+        if (Floats(design))
         {
             double round = Math.Clamp(radius, 0, Math.Min(w, h) / 2);
             return new RectangleGeometry(box, round, round);

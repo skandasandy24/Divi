@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 
 namespace Divi;
 
-public enum IslandDesign { Floating, Notch, Facet, Thread }
-public enum TaskbarLook { Glass, Trio, Facet, Notch }
+public enum IslandDesign { Floating, Notch, Facet, Trio }
+public enum TaskbarLook { Glass, Notch, Facet, Trio }
 public enum TaskbarSize { Small, Normal, Large }
 
 /// <summary>How long the mouse rests on the island before it opens by itself.</summary>
@@ -35,6 +35,23 @@ public sealed class Settings : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 
     // Look
+    /// <summary>
+    /// Saved as two values: an unknown word would make a version without Trio, or this one with the Thread
+    /// design of before 0.16.1, throw all settings away. Both see Floating instead.
+    /// </summary>
+    [JsonPropertyName("Design"), JsonPropertyOrder(-2)]
+    public string SavedDesign
+    {
+        get => (Design == IslandDesign.Trio ? IslandDesign.Floating : Design).ToString();
+        set => Design = Enum.TryParse<IslandDesign>(value, out var known) ? known : IslandDesign.Floating;
+    }
+    [JsonPropertyOrder(-1)]
+    public bool TrioIsland { get => Design == IslandDesign.Trio; set { if (value) Design = IslandDesign.Trio; } }
+    /// <summary>The dots beside the island in the Trio design.</summary>
+    public DotKind LeftDot { get; set => Set(ref field, Enum.IsDefined(value) ? value : DotKind.Media); } = DotKind.Media;
+    public DotKind RightDot { get; set => Set(ref field, Enum.IsDefined(value) ? value : DotKind.Calendar); } = DotKind.Calendar;
+
+    [JsonIgnore]
     public IslandDesign Design { get; set => Set(ref field, Enum.IsDefined(value) ? value : default); }
     public double PillSize { get; set => Set(ref field, Math.Clamp(value, MinPill, MaxPill)); } = 1;
     public double TextSize { get; set => Set(ref field, Math.Clamp(value, MinText, MaxText)); } = 1;
@@ -108,6 +125,8 @@ public sealed class Settings : INotifyPropertyChanged
     public TaskbarSize TaskbarSize { get; set => Set(ref field, Enum.IsDefined(value) ? value : TaskbarSize.Normal); } = TaskbarSize.Normal;
     /// <summary>One flat strip from the left edge of the screen to the right, like the Windows taskbar.</summary>
     public bool TaskbarFull { get; set => Set(ref field, value); }
+    /// <summary>How a window goes into its icon and comes back when the icon is clicked. Off is Windows' own way.</summary>
+    public WindowAnimation WindowAnimation { get; set => Set(ref field, Enum.IsDefined(value) ? value : WindowAnimation.Glide); } = WindowAnimation.Glide;
     /// <summary>The battery right of the sound. Only on a PC that has one.</summary>
     public bool TaskbarBattery { get; set => Set(ref field, value); } = true;
     public BatteryStyle TaskbarBatteryStyle { get; set => Set(ref field, Enum.IsDefined(value) ? value : BatteryStyle.Outside); } = BatteryStyle.Outside;
@@ -132,9 +151,12 @@ public sealed class Settings : INotifyPropertyChanged
     /// <summary>Say something when a game or fullscreen app opens, and after a game.</summary>
     public bool Greetings { get; set => Set(ref field, value); } = true;
 
+    internal static Settings Read(string json) => JsonSerializer.Deserialize<Settings>(json, Json) ?? new();
+    internal string Written() => JsonSerializer.Serialize(this, Json);
+
     public static Settings Load()
     {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), Json) ?? new(); }
+        try { return Read(File.ReadAllText(FilePath)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new(); }
     }
 
@@ -143,7 +165,7 @@ public sealed class Settings : INotifyPropertyChanged
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
+            File.WriteAllText(FilePath, Written());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Keeps working, just not remembered. */ }
     }

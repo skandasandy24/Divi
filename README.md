@@ -29,7 +29,7 @@ A small pill at the top of the screen shows the time, your music and short alert
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/design-facet.png" alt="Facet design"><br><b>Facet</b><br><sub>Attached to the roof, with clean angled edges</sub></td>
-    <td align="center"><img src="docs/screenshots/design-thread.png" alt="Thread design"><br><b>Thread</b><br><sub>A fine line along the roof that also shows song and timer progress</sub></td>
+    <td align="center"><img src="docs/screenshots/design-trio.png" alt="Trio design"><br><b>Trio</b><br><sub>A pill with a dot on each side. You choose the dots: media, calendar, battery and more</sub></td>
   </tr>
 </table>
 
@@ -62,9 +62,9 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 
 <table>
   <tr><td align="center"><img src="docs/screenshots/taskbar-glass.png" alt="Glass taskbar"><br><b>Glass</b></td></tr>
-  <tr><td align="center"><img src="docs/screenshots/taskbar-trio.png" alt="Trio taskbar"><br><b>Trio</b></td></tr>
-  <tr><td align="center"><img src="docs/screenshots/taskbar-facet.png" alt="Facet taskbar"><br><b>Facet</b></td></tr>
   <tr><td align="center"><img src="docs/screenshots/taskbar-notch.png" alt="Notch taskbar"><br><b>Notch</b></td></tr>
+  <tr><td align="center"><img src="docs/screenshots/taskbar-facet.png" alt="Facet taskbar"><br><b>Facet</b></td></tr>
+  <tr><td align="center"><img src="docs/screenshots/taskbar-trio.png" alt="Trio taskbar"><br><b>Trio</b></td></tr>
 </table>
 
 ## Everything in one app
@@ -85,8 +85,9 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 - Lyrics in English letters, in the island or full screen with the cover softly behind them
 
 **Taskbar**
-- Four looks: Glass, Trio, Facet and Notch
+- Four looks: Glass, Notch, Facet and Trio
 - Drag apps to move them, right-click menus, auto-hide, a show desktop corner, app names and three sizes
+- Click an open app and its window goes into the icon and back in one of eleven animations: Glide, Genie, Pill, Spring, Dust, TV off, Black hole, Droplet, Fold, Paper plane and Throw
 - Full width from edge to edge: opaque, translucent or transparent
 - Battery in five styles, and switches for the media player, time and date
 - The arrow opens the hidden icons of other programs; Wi-Fi, sound, battery, clock and bell open the Windows panels
@@ -108,7 +109,7 @@ Click the pill to open it, and use the arrows or scroll on it to switch pages. T
 
 ## Updates
 
-Divi tells you when a new version is out. Settings, **Updates** has buttons to look for one, install it, reinstall the version you have, or go back to an older one. Versions before 0.16.0 don't have this yet: download the ZIP once more to get it.
+Divi tells you when a new version is out. Settings, General, **Updates** has buttons to look for one, install it, reinstall the version you have, or go back to an older one. Versions before 0.16.0 don't have this yet: download the ZIP once more to get it.
 
 ## Privacy
 

@@ -125,6 +125,7 @@ public static partial class OpenApps
         {
             if (!IsWindowVisible(window)) return true;
             long style = GetWindowLongPtr(window, -20);
+            if ((style & 0x08000020) == 0x08000020) return true; // Mouse and keyboard pass it by: an overlay. Closing it could end an app that runs on in the background.
             bool asks = (style & 0x40000) != 0;
             if (!asks && ((style & 0x08000080) != 0 || GetWindow(window, 4) != IntPtr.Zero)) return true;
             if (DwmGetWindowAttribute(window, 14, out int cloaked, 4) == 0 && cloaked != 0) return true; // Another desktop, or asleep.
@@ -168,6 +169,8 @@ public static partial class OpenApps
         if (IsIconic(window)) ShowWindowAsync(window, 9);
         Native.SetForegroundWindow(window);
     }
+
+    public static bool IsAway(IntPtr window) => IsIconic(window);
 
     public static void Close(BarApp app)
     {

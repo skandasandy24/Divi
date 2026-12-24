@@ -9,10 +9,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- For talking to the graphics card without another library, see Painter. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Window.ThemeMode is still marked experimental. -->
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
-    <Version>0.16.0</Version>
+    <Version>0.16.1</Version>
     <ApplicationIcon>Assets\Divi.ico</ApplicationIcon>
   </PropertyGroup>
 

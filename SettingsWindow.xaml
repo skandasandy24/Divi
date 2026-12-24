@@ -29,6 +29,15 @@
             <Setter Property="Margin" Value="0,0,0,4" />
         </Style>
 
+        <!-- On the taskbar tabs while Divi's taskbar is off -->
+        <Style x:Key="TaskbarOff" TargetType="Border" BasedOn="{StaticResource CardBox}">
+            <Setter Property="Background" Value="#335B8CFF" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Taskbar}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <!-- A row with a name, an explanation (Tag) and a switch. Only the switch itself takes clicks. Padding keeps the words clear of it. -->
         <CornerRadius x:Key="RowCorners">8</CornerRadius>
         <Style x:Key="Switch" TargetType="CheckBox">
@@ -126,13 +135,11 @@
             </StackPanel>
             <CheckBox x:Name="PreviewBox" DockPanel.Dock="Bottom" Margin="10,0,0,0" Content="Keep the island open" Click="Preview_Click" />
             <ListBox x:Name="Nav" SelectedIndex="0" SelectionChanged="Nav_Changed" Background="Transparent" BorderThickness="0">
+                <ListBoxItem Content="General" Tag="{local:IconOf gear, Size=18}" />
                 <ListBoxItem Content="Appearance" Tag="{local:IconOf palette, Size=18}" />
                 <ListBoxItem Content="Features" Tag="{local:IconOf squares-four, Size=18}" />
-                <ListBoxItem Content="Integrations" Tag="{local:IconOf plugs-connected, Size=18}" />
-                <ListBoxItem Content="Side sliders" Tag="{local:IconOf sliders-horizontal, Size=18}" />
-                <ListBoxItem Content="Taskbar" Tag="{local:IconOf monitor, Size=18}" />
-                <ListBoxItem Content="Behaviour" Tag="{local:IconOf gear, Size=18}" />
-                <ListBoxItem Content="Updates" Tag="{local:IconOf arrows-clockwise, Size=18}" />
+                <ListBoxItem Content="Behaviour" Tag="{local:IconOf sliders-horizontal, Size=18}" />
+                <ListBoxItem Content="Alerts &amp; apps" Tag="{local:IconOf plugs-connected, Size=18}" />
                 <ListBox.ItemContainerStyle>
                     <Style TargetType="ListBoxItem">
                         <Setter Property="Template">
@@ -158,10 +165,130 @@
             </ListBox>
         </DockPanel>
 
-        <ScrollViewer x:Name="Scroller" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="28,20,28,24">
+        <DockPanel Grid.Column="1">
+            <StackPanel DockPanel.Dock="Top" Margin="28,20,28,12">
+                <TextBlock x:Name="PageTitle" Style="{StaticResource Heading}" Margin="0,0,0,12" />
+                <Border Background="{StaticResource Card}" CornerRadius="8" Padding="3" HorizontalAlignment="Left">
+                    <ListBox x:Name="Tabs" SelectionChanged="Tab_Changed" Background="Transparent" BorderThickness="0" Padding="0" AutomationProperties.Name="Part of Divi">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Foreground" Value="{StaticResource Quiet}" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Back" CornerRadius="6" Padding="16,6" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" Cursor="Hand">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Back" Property="Background" Value="#12FFFFFF" /></Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Back" Property="Background" Value="#2EFFFFFF" />
+                                                    <Setter Property="Foreground" Value="White" />
+                                                </Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Back" Property="BorderBrush" Value="White" /></Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                    </ListBox>
+                </Border>
+            </StackPanel>
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Padding="28,4,28,24">
+            <!-- Every tab of every page. Uid is the page at the left, Tag the tab at the top. -->
             <Grid x:Name="Pages">
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Heading}" Text="Appearance" />
+                <!-- General: Divi -->
+                <StackPanel Uid="General" Tag="Divi">
+                    <CheckBox x:Name="StartupBox" Style="{StaticResource Switch}" Content="Start with Windows" Tag="Opens Divi when you sign in" Click="Startup_Click" />
+                    <TextBlock Style="{StaticResource Group}" Text="Parts of Divi" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Taskbar}" Content="Divi taskbar" Tag="Takes the place of the Windows taskbar, which comes back when you switch this off or quit Divi" />
+                    <CheckBox x:Name="IslandSwitch" Style="{StaticResource Switch}" IsChecked="{Binding Island}" IsEnabled="{Binding Taskbar}" Content="Show the island" Tag="Switch off to use only the taskbar. The island's alerts and greetings don't show then. Needs the Divi taskbar on." />
+                    <TextBlock Style="{StaticResource Group}" Text="Clock" />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <RadioButton x:Name="Clock12Choice" Content="12 hour, like 8:30 PM" />
+                            <RadioButton IsChecked="{Binding Clock24}" Content="24 hour, like 20:30" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- General: Updates -->
+                <StackPanel Uid="General" Tag="Updates" Visibility="Collapsed">
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock x:Name="VersionText" FontWeight="SemiBold" />
+                            <TextBlock x:Name="UpdateNote" Style="{StaticResource Note}" Margin="0,2,0,0" />
+                            <ProgressBar x:Name="UpdateBar" Maximum="1" Height="4" Margin="0,12,0,0" Visibility="Collapsed" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button x:Name="UpdateButton" Style="{StaticResource Main}" Click="Update_Click" />
+                                <Button x:Name="CheckButton" Style="{StaticResource Plain}" Content="Check for updates" Click="Check_Click" />
+                                <Button x:Name="ReinstallButton" Style="{StaticResource Plain}" Click="Reinstall_Click" />
+                                <Button x:Name="CancelUpdate" Style="{StaticResource Plain}" Content="Cancel" Click="CancelUpdate_Click" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="NewerCard" Style="{StaticResource CardBox}" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="NewerTitle" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+                            <TextBlock x:Name="NewerNotes" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UpdateAlerts}" Content="Tell me about new versions" Tag="Looks on Divi's GitHub page once a day. Nothing about you is sent." />
+                    <Border x:Name="OlderCard" Style="{StaticResource CardBox}" Visibility="Collapsed">
+                        <DockPanel>
+                            <Button x:Name="OlderButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="10,0,0,0" Content="Install" Click="Older_Click" />
+                            <ComboBox x:Name="OlderList" DockPanel.Dock="Right" MinWidth="190" VerticalAlignment="Center" AutomationProperties.Name="Older version" />
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                <TextBlock Text="Older versions" />
+                                <TextBlock Style="{StaticResource Note}" Text="Go back if something doesn't work for you" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <TextBlock Margin="2,8,0,0" FontSize="13"><Hyperlink Style="{StaticResource Page}" Click="ReleasePage_Click">All versions on GitHub</Hyperlink></TextBlock>
+                    <TextBlock Style="{StaticResource Group}" Text="What's new" />
+                    <ItemsControl x:Name="News">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource CardBox}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,8">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Date}" Opacity="0.55" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding Version}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <Border Margin="10,0,0,0" Padding="8,2" CornerRadius="9" Background="#335B8CFF" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Current}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="This version" FontSize="12" />
+                                            </Border>
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding Changes}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,2">
+                                                        <TextBlock DockPanel.Dock="Left" Text="•" Margin="2,0,10,0" Opacity="0.7" />
+                                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- Appearance: Dynamic Island -->
+                <StackPanel Uid="Appearance" Tag="Dynamic Island" Visibility="Collapsed">
                     <ListBox x:Name="Designs" Background="Transparent" BorderThickness="0" SelectionChanged="Design_Changed"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                         <ListBox.ItemsPanel>
@@ -187,7 +314,19 @@
                         </ListBox.ItemContainerStyle>
                     </ListBox>
                     <TextBlock x:Name="DesignNote" Style="{StaticResource Note}" Margin="2,10,0,0" />
-
+                    <Border x:Name="DotsCard" Style="{StaticResource CardBox}" Margin="0,12,0,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <ComboBox x:Name="LeftDotBox" DockPanel.Dock="Right" Width="190" SelectionChanged="Dot_Changed" AutomationProperties.Name="Left dot" />
+                                <TextBlock Text="Left dot" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Margin="0,8,0,0">
+                                <ComboBox x:Name="RightDotBox" DockPanel.Dock="Right" Width="190" SelectionChanged="Dot_Changed" AutomationProperties.Name="Right dot" />
+                                <TextBlock Text="Right dot" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,8,0,0" Text="Click a dot to open its page. While the island is open, the dots slip into it." />
+                        </StackPanel>
+                    </Border>
                     <TextBlock Style="{StaticResource Group}" Text="Size and transparency" />
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
@@ -211,14 +350,6 @@
                                     TickFrequency="0.05" IsSnapToTickEnabled="True" LargeChange="0.1" SmallChange="0.05" IsMoveToPointEnabled="True" />
                         </StackPanel>
                     </Border>
-
-                    <TextBlock Style="{StaticResource Group}" Text="Clock" />
-                    <Border Style="{StaticResource CardBox}">
-                        <StackPanel>
-                            <RadioButton x:Name="Clock12Choice" Content="12 hour, like 8:30 PM" />
-                            <RadioButton IsChecked="{Binding Clock24}" Content="24 hour, like 20:30" />
-                        </StackPanel>
-                    </Border>
                     <TextBlock Style="{StaticResource Group}" Text="Outline and colour" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Outline}" Content="Thin outline" Tag="A fine line around the island" />
                     <Border Style="{StaticResource CardBox}" IsEnabled="{Binding Outline}">
@@ -233,32 +364,205 @@
                     </Border>
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OutlineFromAlbum}" IsEnabled="{Binding Outline}" Content="Colour the outline from the album art" Tag="White when nothing is playing" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AlbumTint}" Content="Cover background" Tag="The colours of the song cover, moving softly behind the music" />
-                    <Button Content="Reset appearance" Margin="0,12,0,0" Click="Reset_Click" />
+                    <Button Content="Reset island appearance" Margin="0,12,0,0" Click="Reset_Click" />
                 </StackPanel>
 
-                <StackPanel Visibility="Collapsed">
-                    <TextBlock Style="{StaticResource Heading}" Text="Features" />
-                    <TextBlock Style="{StaticResource Note}" Margin="2,-8,0,14" Text="Switch off anything you don't use. Its page and alerts disappear from the island." />
+                <!-- Appearance: Taskbar -->
+                <StackPanel Uid="Appearance" Tag="Taskbar" Visibility="Collapsed">
+                    <Border Style="{StaticResource TaskbarOff}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Main}" Margin="12,0,0,0" Content="Turn on" Click="TaskbarOn_Click" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="The Divi taskbar is off" />
+                                <TextBlock Style="{StaticResource Note}" Text="You can choose now. It takes effect when you turn the taskbar on." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <ListBox x:Name="Looks" Background="Transparent" BorderThickness="0" SelectionChanged="Look_Changed" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ItemContainerStyle="{Binding ItemContainerStyle, ElementName=Designs}" ItemsPanel="{Binding ItemsPanel, ElementName=Designs}" />
+                    <TextBlock x:Name="LookNote" Style="{StaticResource Note}" Margin="2,10,0,0" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarFull}" Content="Full width" Tag="One flat bar from the left edge of the screen to the right, like the Windows taskbar" Margin="0,10,0,0" />
+                    <Border Style="{StaticResource CardBox}" Margin="0,6,0,0" IsEnabled="{Binding TaskbarFull}">
+                        <StackPanel>
+                            <TextBlock Text="Full width background" Margin="0,0,0,4" />
+                            <RadioButton x:Name="OpaqueChoice" Content="Opaque, solid dark" Checked="Background_Checked" />
+                            <RadioButton x:Name="TranslucentChoice" Content="Translucent, frosted glass" Checked="Background_Checked" />
+                            <RadioButton x:Name="TransparentChoice" Content="Transparent, only the icons" Checked="Background_Checked" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Group}" Text="Apps and size" />
+                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
+                        <StackPanel>
+                            <TextBlock Text="Size" Margin="0,0,0,4" />
+                            <RadioButton x:Name="SmallChoice" Content="Small" Checked="Size_Checked" />
+                            <RadioButton x:Name="NormalChoice" Content="Normal" Checked="Size_Checked" />
+                            <RadioButton x:Name="LargeChoice" Content="Large" Checked="Size_Checked" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
+                        <StackPanel>
+                            <TextBlock Text="Where the apps sit" Margin="0,0,0,4" />
+                            <RadioButton x:Name="MiddleChoice" Content="In the middle" />
+                            <RadioButton IsChecked="{Binding TaskbarLeft}" Content="At the left" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
+                        <StackPanel>
+                            <TextBlock Text="App names" Margin="0,0,0,4" />
+                            <RadioButton x:Name="NoNamesChoice" Content="Never, icons only" />
+                            <RadioButton IsChecked="{Binding TaskbarNames}" Content="Next to open apps, when there is room" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Group}" Text="Window animation" />
+                    <ListBox x:Name="Animations" Background="Transparent" BorderThickness="0" SelectionChanged="Animation_Changed" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Window animation"
+                             ItemContainerStyle="{Binding ItemContainerStyle, ElementName=Designs}" ItemsPanel="{Binding ItemsPanel, ElementName=Designs}" />
+                    <TextBlock x:Name="AnimationNote" Style="{StaticResource Note}" Margin="2,10,0,0" />
+                    <TextBlock Style="{StaticResource Note}" Margin="2,2,0,6" Text="Plays when you click an open app on the Divi taskbar. Point at a style to see it." />
+                    <TextBlock Style="{StaticResource Group}" Text="Battery" />
+                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6" IsEnabled="{Binding TaskbarBattery}">
+                        <StackPanel x:Name="BatteryChoices">
+                            <TextBlock Text="Battery style" Margin="0,0,0,4" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Appearance: Side sliders -->
+                <StackPanel Uid="Appearance" Tag="Side sliders" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Group}" Margin="2,0,0,8" Text="Where they appear" />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <RadioButton x:Name="BesideChoice" Content="Beside the island, coming in from the top" />
+                            <RadioButton IsChecked="{Binding SlidersAtEdges}" Content="At the screen edges, upright, coming in from the sides" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Features: Dynamic Island -->
+                <StackPanel Uid="Features" Tag="Dynamic Island" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Note}" Margin="2,0,0,12" Text="Switch off anything you don't use. Its page disappears from the island." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Music}" Content="Music" Tag="Song, artwork and playback buttons" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SongPeek}" IsEnabled="{Binding Music}" Content="Show new songs" Tag="The small island opens for a moment when the song changes" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SoundBars}" IsEnabled="{Binding Music}" Content="Bars follow the sound" Tag="Measured on this PC only, never recorded. Off shows a calm wave." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Lyrics}" IsEnabled="{Binding Music}" Content="Lyrics" Tag="In English letters or the original. Looked up on lrclib.net, which sees the song and artist." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HdCovers}" IsEnabled="{Binding Music}" Content="HD covers" Tag="Sharper covers when the player's is small. Looked up on Apple's iTunes search, which sees the song and artist." />
+                    <TextBlock Style="{StaticResource Group}" Text="Pages" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Calendar}" Content="Calendar" Tag="Days you can scroll through" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Timer}" Content="Timer" Tag="Countdown with pause and cancel" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" IsEnabled="{Binding Timer}" Content="Timer sound" Tag="A soft chime when the time is up" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Controls}" Content="Control center" Tag="Wi-Fi, Bluetooth, second screen, microphone, volume and brightness" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SystemStats}" Content="System" Tag="Processor, memory, storage and network" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsagePage}" Content="Claude and Codex usage" Tag="Their limits, for the ones switched on under Integrations" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsagePage}" Content="Claude and Codex usage" Tag="Their limits, for the ones switched on under Alerts &amp; apps" />
+                </StackPanel>
+
+                <!-- Features: Taskbar -->
+                <StackPanel Uid="Features" Tag="Taskbar" Visibility="Collapsed">
+                    <Border Style="{StaticResource TaskbarOff}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Main}" Margin="12,0,0,0" Content="Turn on" Click="TaskbarOn_Click" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="The Divi taskbar is off" />
+                                <TextBlock Style="{StaticResource Note}" Text="You can choose now. It takes effect when you turn the taskbar on." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarMusic}" Content="Media player" Tag="The cover and a pause button while something plays" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarTime}" Content="Time" Tag="The time at the right of the bar" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarSeconds}" IsEnabled="{Binding TaskbarTime}" Content="Seconds on the clock" Tag="The time with seconds, like 10:59:22" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarDate}" Content="Date" Tag="The date under the time" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarBattery}" Content="Battery" Tag="Right of the sound, on a PC with a battery. Green while charging, red at 20% or less." />
+                </StackPanel>
+
+                <!-- Features: Side sliders -->
+                <StackPanel Uid="Features" Tag="Side sliders" Visibility="Collapsed">
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BrightnessSlider}" Content="Brightness on the left" Tag="Works with built-in laptop screens" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding VolumeSlider}" Content="Volume on the right" Tag="Click the speaker icon to mute" />
+                    <TextBlock Style="{StaticResource Group}" Text="When they appear" />
+                    <Border Style="{StaticResource CardBox}">
+                        <TextBlock Style="{StaticResource Note}">
+                            <Run Text="When the volume or brightness changes, for example with the keyboard keys." /><LineBreak />
+                            <Run x:Name="RestNote" /><LineBreak />
+                            <Run Text="They leave as soon as the mouse does, or just after you let go of the keys. They stay away while you drag something." />
+                        </TextBlock>
+                    </Border>
+                </StackPanel>
+
+                <!-- Behaviour: Dynamic Island -->
+                <StackPanel Uid="Behaviour" Tag="Dynamic Island" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Group}" Margin="2,0,0,8" Text="Opening" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OpenOnHover}" Content="Open on hover" Tag="Rest the mouse on the island and it opens, without a click" />
+                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6" IsEnabled="{Binding OpenOnHover}">
+                        <StackPanel>
+                            <TextBlock Text="How long to rest" Margin="0,0,0,4" />
+                            <RadioButton x:Name="QuickChoice" Content="Quick, 0.15 seconds" Checked="Hover_Checked" />
+                            <RadioButton x:Name="NormalHoverChoice" Content="Normal, 0.3 seconds" Checked="Hover_Checked" />
+                            <RadioButton x:Name="SlowChoice" Content="Slow, 0.6 seconds" Checked="Hover_Checked" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource Group}" Text="Staying and hiding" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IslandAlways}" Content="Island always present" Tag="The island never goes away: no auto-hide, and it stays during games and fullscreen apps" />
+                    <StackPanel>
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IslandAlways}" Value="True">
+                                        <Setter Property="IsEnabled" Value="False" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoHide}" Content="Auto-hide" Tag="The island slides away and comes back when the mouse touches the top middle of the screen. Alerts and new songs still appear." />
+                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
+                            <StackPanel IsEnabled="{Binding AutoHide}">
+                                <TextBlock Text="While hidden" Margin="0,0,0,4" />
+                                <RadioButton x:Name="GoneChoice" Content="Disappear completely" />
+                                <RadioButton IsChecked="{Binding HidePeek}" Content="Peek slightly, a thin edge stays in view" />
+                            </StackPanel>
+                        </Border>
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideInFullscreen}" Content="Hide during games" Tag="Fullscreen and borderless. Videos, browsers and other apps keep the island." />
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideWindowedGames}" IsEnabled="{Binding HideInFullscreen}" Content="Hide for games in a window too" Tag="Only for games that Windows or your game launcher knows" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource Group}" Text="Messages" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Greetings}" Content="Say something for fullscreen apps" Tag="The island pops off the roof with a few words, and welcomes you back after a game. Stays quiet for presentations." />
+                </StackPanel>
+
+                <!-- Behaviour: Taskbar -->
+                <StackPanel Uid="Behaviour" Tag="Taskbar" Visibility="Collapsed">
+                    <Border Style="{StaticResource TaskbarOff}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource Main}" Margin="12,0,0,0" Content="Turn on" Click="TaskbarOn_Click" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="The Divi taskbar is off" />
+                                <TextBlock Style="{StaticResource Note}" Text="You can choose now. It takes effect when you turn the taskbar on." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarAutoHide}" Content="Auto-hide" Tag="The bar slides away and comes back when the mouse touches the bottom of the screen. Windows then get the whole screen." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarShowDesktop}" Content="Show desktop corner" Tag="Click the far right corner of the screen to put every window away. Click it again to bring them back." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarFlash}" Content="Flash apps that need attention" Tag="An orange mark under the app" />
+                    <TextBlock Style="{StaticResource Group}" Text="Good to know" />
+                    <Border Style="{StaticResource CardBox}">
+                        <TextBlock Style="{StaticResource Note}">
+                            <Run Text="Drag an app sideways to move it. An app that is only open gets pinned where you drop it." /><LineBreak />
+                            <Run Text="Right-click an app to pin, move or close it. Right-click the bar itself for Divi's settings." /><LineBreak />
+                            <Run Text="The small arrow opens the hidden icons of other programs." /><LineBreak />
+                            <Run Text="Click the song cover to open the music page in the island." /><LineBreak />
+                            <Run Text="The bar is on the main screen, and leaves while an app fills the whole screen." />
+                        </TextBlock>
+                    </Border>
+                </StackPanel>
+
+                <!-- Alerts & apps: Alerts -->
+                <StackPanel Uid="Alerts &amp; apps" Tag="Alerts" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Note}" Margin="2,0,0,12" Text="Short messages on the island when something happens." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BatteryAlerts}" Content="Battery alerts" Tag="Charger plugged in or out, and low battery at 20% and 10%" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DeviceAlerts}" Content="Headphone alerts" Tag="When headphones or speakers connect or disconnect" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsbAlerts}" Content="USB alerts" Tag="When a USB device is plugged in or taken out. Click the alert to open a drive." />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" IsEnabled="{Binding Timer}" Content="Timer sound" Tag="A soft chime when the time is up" />
                 </StackPanel>
 
-                <StackPanel Visibility="Collapsed">
-                    <TextBlock Style="{StaticResource Heading}" Text="Integrations" />
-                    <TextBlock Style="{StaticResource Note}" Margin="2,-8,0,0" Text="Short notes from other apps. What people or agents write is never shown." />
-                    <TextBlock Style="{StaticResource Group}" Text="Chats and calls" />
+                <!-- Alerts & apps: Apps -->
+                <StackPanel Uid="Alerts &amp; apps" Tag="Apps" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Note}" Margin="2,0,0,12" Text="Short notes from other apps. What people or agents write is never shown." />
+                    <TextBlock Style="{StaticResource Group}" Margin="2,0,0,8" Text="Chats and calls" />
                     <CheckBox x:Name="WhatsAppBox" Uid="whatsapp" Style="{StaticResource Switch}" AutomationProperties.Name="WhatsApp" Click="WhatsApp_Click">
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,2">
                             <local:Icon Kind="whatsapp-logo" Size="18" Foreground="#25D366" Margin="0,0,10,0" VerticalAlignment="Center" />
@@ -385,203 +689,9 @@
                     </CheckBox>
                     <TextBlock Style="{StaticResource Note}" Margin="2,8,0,0" Text="Switching one on adds a small entry to that app's own settings, or an extension to the editor. Switching it off removes it again. A copy of the settings file is kept next to it first." />
                 </StackPanel>
-
-                <StackPanel Visibility="Collapsed">
-                    <TextBlock Style="{StaticResource Heading}" Text="Side sliders" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BrightnessSlider}" Content="Brightness on the left" Tag="Works with built-in laptop screens" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding VolumeSlider}" Content="Volume on the right" Tag="Click the speaker icon to mute" />
-                    <TextBlock Style="{StaticResource Group}" Text="Where they appear" />
-                    <Border Style="{StaticResource CardBox}">
-                        <StackPanel>
-                            <RadioButton x:Name="BesideChoice" Content="Beside the island, coming in from the top" />
-                            <RadioButton IsChecked="{Binding SlidersAtEdges}" Content="At the screen edges, upright, coming in from the sides" />
-                        </StackPanel>
-                    </Border>
-                    <TextBlock Style="{StaticResource Group}" Text="When they appear" />
-                    <Border Style="{StaticResource CardBox}">
-                        <TextBlock Style="{StaticResource Note}">
-                            <Run Text="When the volume or brightness changes, for example with the keyboard keys." /><LineBreak />
-                            <Run x:Name="RestNote" /><LineBreak />
-                            <Run Text="They leave as soon as the mouse does, or just after you let go of the keys. They stay away while you drag something." />
-                        </TextBlock>
-                    </Border>
-                </StackPanel>
-
-                <StackPanel Visibility="Collapsed">
-                    <TextBlock Style="{StaticResource Heading}" Text="Taskbar" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Taskbar}" Content="Divi taskbar" Tag="Takes the place of the Windows taskbar, which comes back when you switch this off or quit Divi" />
-                    <CheckBox x:Name="IslandSwitch" Style="{StaticResource Switch}" IsChecked="{Binding Island}" IsEnabled="{Binding Taskbar}" Content="Show the island" Tag="Switch off to use only the taskbar. The island's alerts and greetings don't show then. Needs the Divi taskbar on." />
-                    <TextBlock Style="{StaticResource Group}" Text="Look" />
-                    <ListBox x:Name="Looks" Background="Transparent" BorderThickness="0" SelectionChanged="Look_Changed" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             ItemContainerStyle="{Binding ItemContainerStyle, ElementName=Designs}" ItemsPanel="{Binding ItemsPanel, ElementName=Designs}" />
-                    <TextBlock x:Name="LookNote" Style="{StaticResource Note}" Margin="2,10,0,0" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarFull}" Content="Full width" Tag="One flat bar from the left edge of the screen to the right, like the Windows taskbar" Margin="0,10,0,0" />
-                    <Border Style="{StaticResource CardBox}" Margin="0,6,0,0" IsEnabled="{Binding TaskbarFull}">
-                        <StackPanel>
-                            <TextBlock Text="Full width background" Margin="0,0,0,4" />
-                            <RadioButton x:Name="OpaqueChoice" Content="Opaque, solid dark" Checked="Background_Checked" />
-                            <RadioButton x:Name="TranslucentChoice" Content="Translucent, frosted glass" Checked="Background_Checked" />
-                            <RadioButton x:Name="TransparentChoice" Content="Transparent, only the icons" Checked="Background_Checked" />
-                        </StackPanel>
-                    </Border>
-                    <TextBlock Style="{StaticResource Group}" Text="On the bar" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarMusic}" Content="Media player" Tag="The cover and a pause button while something plays" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarTime}" Content="Time" Tag="The time at the right of the bar" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarSeconds}" IsEnabled="{Binding TaskbarTime}" Content="Seconds on the clock" Tag="The time with seconds, like 10:59:22" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarDate}" Content="Date" Tag="The date under the time" />
-                    <TextBlock Style="{StaticResource Group}" Text="Behaviour" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarAutoHide}" Content="Auto-hide" Tag="The bar slides away and comes back when the mouse touches the bottom of the screen. Windows then get the whole screen." />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarShowDesktop}" Content="Show desktop corner" Tag="Click the far right corner of the screen to put every window away. Click it again to bring them back." />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarFlash}" Content="Flash apps that need attention" Tag="An orange mark under the app" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarBattery}" Content="Battery" Tag="Right of the sound, on a PC with a battery. Green while charging, red at 20% or less." />
-                    <Border Style="{StaticResource CardBox}" Margin="0,6,0,6" IsEnabled="{Binding TaskbarBattery}">
-                        <StackPanel x:Name="BatteryChoices">
-                            <TextBlock Text="Battery style" Margin="0,0,0,4" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CardBox}" Margin="0,6,0,6">
-                        <StackPanel>
-                            <TextBlock Text="Where the apps sit" Margin="0,0,0,4" />
-                            <RadioButton x:Name="MiddleChoice" Content="In the middle" />
-                            <RadioButton IsChecked="{Binding TaskbarLeft}" Content="At the left" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
-                        <StackPanel>
-                            <TextBlock Text="App names" Margin="0,0,0,4" />
-                            <RadioButton x:Name="NoNamesChoice" Content="Never, icons only" />
-                            <RadioButton IsChecked="{Binding TaskbarNames}" Content="Next to open apps, when there is room" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CardBox}">
-                        <StackPanel>
-                            <TextBlock Text="Size" Margin="0,0,0,4" />
-                            <RadioButton x:Name="SmallChoice" Content="Small" Checked="Size_Checked" />
-                            <RadioButton x:Name="NormalChoice" Content="Normal" Checked="Size_Checked" />
-                            <RadioButton x:Name="LargeChoice" Content="Large" Checked="Size_Checked" />
-                        </StackPanel>
-                    </Border>
-                    <TextBlock Style="{StaticResource Group}" Text="Good to know" />
-                    <Border Style="{StaticResource CardBox}">
-                        <TextBlock Style="{StaticResource Note}">
-                            <Run Text="Drag an app sideways to move it. An app that is only open gets pinned where you drop it." /><LineBreak />
-                            <Run Text="Right-click an app to pin, move or close it. Right-click the bar itself for Divi's settings." /><LineBreak />
-                            <Run Text="The small arrow opens the hidden icons of other programs." /><LineBreak />
-                            <Run Text="Click the song cover to open the music page in the island." /><LineBreak />
-                            <Run Text="The bar is on the main screen, and leaves while an app fills the whole screen." />
-                        </TextBlock>
-                    </Border>
-                </StackPanel>
-
-                <StackPanel Visibility="Collapsed">
-                    <TextBlock Style="{StaticResource Heading}" Text="Behaviour" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding OpenOnHover}" Content="Open on hover" Tag="Rest the mouse on the island and it opens, without a click" />
-                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,6" IsEnabled="{Binding OpenOnHover}">
-                        <StackPanel>
-                            <TextBlock Text="How long to rest" Margin="0,0,0,4" />
-                            <RadioButton x:Name="QuickChoice" Content="Quick, 0.15 seconds" Checked="Hover_Checked" />
-                            <RadioButton x:Name="NormalHoverChoice" Content="Normal, 0.3 seconds" Checked="Hover_Checked" />
-                            <RadioButton x:Name="SlowChoice" Content="Slow, 0.6 seconds" Checked="Hover_Checked" />
-                        </StackPanel>
-                    </Border>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IslandAlways}" Content="Island always present" Tag="The island never goes away: no auto-hide, and it stays during games and fullscreen apps" />
-                    <StackPanel>
-                        <StackPanel.Style>
-                            <Style TargetType="StackPanel">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IslandAlways}" Value="True">
-                                        <Setter Property="IsEnabled" Value="False" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </StackPanel.Style>
-                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding AutoHide}" Content="Auto-hide" Tag="The island slides away and comes back when the mouse touches the top middle of the screen. Alerts and new songs still appear." />
-                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
-                            <StackPanel IsEnabled="{Binding AutoHide}">
-                                <TextBlock Text="While hidden" Margin="0,0,0,4" />
-                                <RadioButton x:Name="GoneChoice" Content="Disappear completely" />
-                                <RadioButton IsChecked="{Binding HidePeek}" Content="Peek slightly, a thin edge stays in view" />
-                            </StackPanel>
-                        </Border>
-                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideInFullscreen}" Content="Hide during games" Tag="Fullscreen and borderless. Videos, browsers and other apps keep the island." />
-                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HideWindowedGames}" IsEnabled="{Binding HideInFullscreen}" Content="Hide for games in a window too" Tag="Only for games that Windows or your game launcher knows" />
-                    </StackPanel>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Greetings}" Content="Say something for fullscreen apps" Tag="The island pops off the roof with a few words, and welcomes you back after a game. Stays quiet for presentations." />
-                    <CheckBox x:Name="StartupBox" Style="{StaticResource Switch}" Content="Start with Windows" Tag="Opens Divi when you sign in" Click="Startup_Click" />
-                </StackPanel>
-
-                <StackPanel Visibility="Collapsed">
-                    <TextBlock Style="{StaticResource Heading}" Text="Updates" />
-                    <Border Style="{StaticResource CardBox}">
-                        <StackPanel>
-                            <TextBlock x:Name="VersionText" FontWeight="SemiBold" />
-                            <TextBlock x:Name="UpdateNote" Style="{StaticResource Note}" Margin="0,2,0,0" />
-                            <ProgressBar x:Name="UpdateBar" Maximum="1" Height="4" Margin="0,12,0,0" Visibility="Collapsed" />
-                            <WrapPanel Margin="0,12,0,0">
-                                <Button x:Name="UpdateButton" Style="{StaticResource Main}" Click="Update_Click" />
-                                <Button x:Name="CheckButton" Style="{StaticResource Plain}" Content="Check for updates" Click="Check_Click" />
-                                <Button x:Name="ReinstallButton" Style="{StaticResource Plain}" Click="Reinstall_Click" />
-                                <Button x:Name="CancelUpdate" Style="{StaticResource Plain}" Content="Cancel" Click="CancelUpdate_Click" />
-                            </WrapPanel>
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="NewerCard" Style="{StaticResource CardBox}" Visibility="Collapsed">
-                        <StackPanel>
-                            <TextBlock x:Name="NewerTitle" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
-                            <TextBlock x:Name="NewerNotes" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UpdateAlerts}" Content="Tell me about new versions" Tag="Looks on Divi's GitHub page once a day. Nothing about you is sent." />
-                    <Border x:Name="OlderCard" Style="{StaticResource CardBox}" Visibility="Collapsed">
-                        <DockPanel>
-                            <Button x:Name="OlderButton" DockPanel.Dock="Right" Style="{StaticResource Plain}" Margin="10,0,0,0" Content="Install" Click="Older_Click" />
-                            <ComboBox x:Name="OlderList" DockPanel.Dock="Right" MinWidth="190" VerticalAlignment="Center" AutomationProperties.Name="Older version" />
-                            <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                                <TextBlock Text="Older versions" />
-                                <TextBlock Style="{StaticResource Note}" Text="Go back if something doesn't work for you" />
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-                    <TextBlock Margin="2,8,0,0" FontSize="13"><Hyperlink Style="{StaticResource Page}" Click="ReleasePage_Click">All versions on GitHub</Hyperlink></TextBlock>
-                    <TextBlock Style="{StaticResource Group}" Text="What's new" />
-                    <ItemsControl x:Name="News">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Style="{StaticResource CardBox}">
-                                    <StackPanel>
-                                        <DockPanel Margin="0,0,0,8">
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Date}" Opacity="0.55" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding Version}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            <Border Margin="10,0,0,0" Padding="8,2" CornerRadius="9" Background="#335B8CFF" VerticalAlignment="Center" HorizontalAlignment="Left">
-                                                <Border.Style>
-                                                    <Style TargetType="Border">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Current}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Border.Style>
-                                                <TextBlock Text="This version" FontSize="12" />
-                                            </Border>
-                                        </DockPanel>
-                                        <ItemsControl ItemsSource="{Binding Changes}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <DockPanel Margin="0,2">
-                                                        <TextBlock DockPanel.Dock="Left" Text="•" Margin="2,0,10,0" Opacity="0.7" />
-                                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
-                                                    </DockPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
             </Grid>
-        </ScrollViewer>
+            </ScrollViewer>
+        </DockPanel>
 
         <!-- Asks before going back to an older version -->
         <Grid x:Name="OlderAlert" Grid.ColumnSpan="2" Background="#B0000000" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="OlderAlert_KeyDown">

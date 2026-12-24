@@ -99,6 +99,7 @@ public sealed partial class TaskbarWindow : Window
         _watch.Interval = TimeSpan.FromMilliseconds(_settings.TaskbarAutoHide ? 80 : 250);
         _watch.Start();
         WatchFront();
+        PrepareAnimator();
         SlideTo(0);
     }
 
@@ -116,6 +117,8 @@ public sealed partial class TaskbarWindow : Window
         NetworkInformation.NetworkStatusChanged -= OnNetworkChanged;
         _glass?.Dispose();
         _glass = null;
+        _animator?.Dispose();
+        _animator = null;
         if (_demo) return;
         StopWatchingFront();
         DeregisterShellHookWindow(_handle);
@@ -144,6 +147,7 @@ public sealed partial class TaskbarWindow : Window
             case nameof(Settings.TaskbarBattery) or nameof(Settings.TaskbarBatteryStyle): ShowBattery(); break;
             case nameof(Settings.Music) or nameof(Settings.TaskbarMusic): ShowSong(); break;
             case nameof(Settings.TaskbarPins) or nameof(Settings.TaskbarFlash): ReadApps(); break;
+            case nameof(Settings.WindowAnimation): PrepareAnimator(); break;
             case nameof(Settings.TaskbarNames): _namesFit = true; ShowNames(); break;
             case nameof(Settings.TaskbarAutoHide):
                 if (_demo) break;

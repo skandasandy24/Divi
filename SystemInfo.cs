@@ -10,9 +10,13 @@ public sealed record Stats(double Cpu, double MemoryUsedGb, double MemoryTotalGb
 public sealed class SystemInfo
 {
     private const double Gb = 1024.0 * 1024 * 1024;
+    /// <summary>The drive that Windows is on, such as "C:".</summary>
+    public static string Drive { get; } = Path.GetPathRoot(Environment.SystemDirectory)!.TrimEnd('\\');
+
     private long _idle, _total, _down, _up, _at;
 
-    public Stats Read()
+    /// <summary>Only processor and memory, which cost next to nothing to ask.</summary>
+    public (double Cpu, double UsedGb, double TotalGb) ReadLoad()
     {
         Native.GetSystemTimes(out long idle, out long kernel, out long user);
         long total = kernel + user; // Kernel time includes idle time.
@@ -21,7 +25,13 @@ public sealed class SystemInfo
 
         var memory = new Native.MemoryStatus { Length = (uint)Marshal.SizeOf<Native.MemoryStatus>() };
         Native.GlobalMemoryStatusEx(ref memory);
-        var disk = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
+        return (Math.Clamp(cpu, 0, 1), (memory.TotalPhysical - memory.AvailablePhysical) / Gb, memory.TotalPhysical / Gb);
+    }
+
+    public Stats Read()
+    {
+        var (cpu, used, all) = ReadLoad();
+        var disk = new DriveInfo(Drive);
 
         long down = 0, up = 0;
         foreach (var card in NetworkInterface.GetAllNetworkInterfaces())
@@ -38,8 +48,7 @@ public sealed class SystemInfo
         double upRate = _at == 0 ? 0 : Math.Max(0, up - _up) / seconds;
         (_down, _up, _at) = (down, up, now);
 
-        return new(Math.Clamp(cpu, 0, 1),
-            (memory.TotalPhysical - memory.AvailablePhysical) / Gb, memory.TotalPhysical / Gb,
+        return new(cpu, used, all,
             disk.AvailableFreeSpace / Gb, disk.TotalSize / Gb, downRate, upRate);
     }
 

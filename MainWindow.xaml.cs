@@ -67,7 +67,7 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         Views.RenderTransform = _viewsShift;
-        foreach (FrameworkElement view in new[] { IdleView, LineView, CompactView, PeekView, SceneView, AlertView, PlayerView, TodayView, CalendarView, MonthView, ControlsView, SystemView, UsageView })
+        foreach (FrameworkElement view in new[] { IdleView, CompactView, PeekView, SceneView, AlertView, PlayerView, TodayView, CalendarView, MonthView, ControlsView, SystemView, UsageView })
         {
             view.HorizontalAlignment = HorizontalAlignment.Center;
             view.VerticalAlignment = VerticalAlignment.Top;
@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         Header.Visibility = Visibility.Hidden;
 
         BuildPages();
+        BuildDots();
 
         _clock.Tick += (_, _) => { UpdateClock(); WatchApps(); Repair(); };
         _mouse.Tick += (_, _) => WatchMouse();
@@ -97,7 +98,8 @@ public partial class MainWindow : Window
         _hoverOpen.Tick += (_, _) =>
         {
             _hoverOpen.Stop();
-            if (Pill.IsMouseOver && !_open && _view != AlertView) SetOpen(true);
+            if (_hoverDot is { IsMouseOver: true } dot) OpenDot(dot);
+            else if (Pill.IsMouseOver && !_open && _view != AlertView) SetOpen(true);
         };
         _save.Tick += (_, _) => { _save.Stop(); _settings.Save(); };
         Media.Changed += Refresh;
@@ -200,7 +202,6 @@ public partial class MainWindow : Window
 
         double open = 396 + 80 * extra;
         _shapes[IdleView] = Sized(124 + 70 * extra, 34 + 12 * extra, 1);
-        _shapes[LineView] = Sized(150, 8, 1);
         _shapes[CompactView] = Sized(212 + 70 * extra, 36 + 12 * extra, 1);
         _shapes[PeekView] = Sized(300 + 80 * extra, 60 + 24 * extra, 1);
         _shapes[SceneView] = Sized(296 + 70 * extra, 60 + 26 * extra, 1);
@@ -240,6 +241,7 @@ public partial class MainWindow : Window
         if (!_settings.VolumeSlider) _volumeLevel.Leave();
         if (!_settings.BrightnessSlider) _brightnessLevel.Leave();
 
+        SetDots();
         ShowPageIcon();
         UpdateLook();
         Refresh();
@@ -281,6 +283,8 @@ public partial class MainWindow : Window
 
         _brightnessLevel.SetLook(plain, _outline, _settings.PillSize, _settings.SlidersAtEdges, _settings.Design);
         _volumeLevel.SetLook(plain, _outline, _settings.PillSize, _settings.SlidersAtEdges, _settings.Design);
+        DotLeft.SetLook(plain, _outline);
+        DotRight.SetLook(plain, _outline);
         if (!_animating) ApplyShape();
     }
 
@@ -300,10 +304,14 @@ public partial class MainWindow : Window
         SetHover(true);
         // Opening on hover is the user's choice. Messages still wait for a click, as that click does something.
         if (_settings.OpenOnHover && !_open && !_scene && _view != AlertView && !IsDemo)
-        {
-            _hoverOpen.Interval = TimeSpan.FromMilliseconds(_settings.HoverWait switch { HoverWait.Quick => 150, HoverWait.Slow => 600, _ => 300 });
-            _hoverOpen.Start();
-        }
+            StartHoverWait();
+    }
+
+    private void StartHoverWait()
+    {
+        _hoverOpen.Stop();
+        _hoverOpen.Interval = TimeSpan.FromMilliseconds(_settings.HoverWait switch { HoverWait.Quick => 150, HoverWait.Slow => 600, _ => 300 });
+        _hoverOpen.Start();
     }
 
     /// <summary>A click opens the island, or resting on it when that is switched on. Clicks on buttons never get this far.</summary>
@@ -411,7 +419,7 @@ public partial class MainWindow : Window
         long now = Environment.TickCount64;
 
         // Auto-hide: the mouse has to rest at the very top for a moment, then the island drops down.
-        double half = _width.Target * _settings.PillSize / 2, fromMiddle = Math.Abs(x - screenWidth / 2);
+        double half = (_width.Target / 2 + DotRoom) * _settings.PillSize, fromMiddle = Math.Abs(x - screenWidth / 2);
         double reach = _away ? Math.Max(2, HiddenEdge * _settings.PillSize) : (_height.Target + 20) * _settings.PillSize;
         bool atTop = onScreen && fromMiddle < half + 50 && y <= reach;
         if (!atTop) _atTopSince = 0;
@@ -464,7 +472,7 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Space between the island and the sliders, with room for the shoulders of both.</summary>
-    private double LevelSpace => _settings.Design switch { IslandDesign.Floating => 14, IslandDesign.Facet => 40, _ => 32 };
+    private double LevelSpace => _settings.Design switch { IslandDesign.Floating or IslandDesign.Trio => 14, IslandDesign.Facet => 40, _ => 32 };
 
     private void PlaceLevels()
     {
@@ -476,7 +484,7 @@ public partial class MainWindow : Window
             _brightnessLevel.Top = _volumeLevel.Top = Math.Round((SystemParameters.PrimaryScreenHeight - _volumeLevel.Height) / 2);
             return;
         }
-        double half = (_width.Value / 2 + LevelSpace - LevelWindow.Shoulder) * _settings.PillSize;
+        double half = (_width.Value / 2 + DotRoom * Math.Clamp(_dots.Value, 0, 1) + LevelSpace - LevelWindow.Shoulder) * _settings.PillSize;
         _brightnessLevel.Left = Math.Round(screen / 2 - half - _brightnessLevel.Width);
         _volumeLevel.Left = Math.Round(screen / 2 + half);
         _brightnessLevel.Top = _volumeLevel.Top = 0;
@@ -504,8 +512,7 @@ public partial class MainWindow : Window
         Show(_open ? PageView()
             : _alert is not null ? AlertView
             : _peek && playing ? PeekView
-            : _settings.Design == IslandDesign.Thread ? LineView
-            : playing ? CompactView
+            : playing && !HasDot(DotKind.Media) ? CompactView
             : IdleView);
         UpdateAway();
         UpdateBars();
@@ -534,10 +541,11 @@ public partial class MainWindow : Window
     {
         var shape = _shapes[view];
         bool swell = _hover && !_open;
-        double taller = !swell ? 0 : view == LineView ? 6 : 2;
+        double taller = swell ? 2 : 0;
         _width.Target = shape.Width + (swell ? 10 : 0);
         _height.Target = shape.Height + taller;
         _radius.Target = shape.Radius + taller / 2;
+        AimDots(view);
         Animate();
     }
 
@@ -575,6 +583,7 @@ public partial class MainWindow : Window
             _radius.Snap();
             _slide.Snap();
             _drop.Snap();
+            _dots.Snap();
             ApplyShape();
             return;
         }
@@ -600,9 +609,10 @@ public partial class MainWindow : Window
         _slide.Advance(seconds);
         _drop.Advance(seconds);
         _leftover.Advance(seconds, 0.01);
+        _dots.Advance(seconds, 0.004);
         ApplyShape();
 
-        if (_width.Settled && _height.Settled && _radius.Settled && _slide.Settled && _drop.Settled && _leftover.Value == 0)
+        if (_width.Settled && _height.Settled && _radius.Settled && _slide.Settled && _drop.Settled && _leftover.Value == 0 && _dots.Value == _dots.Target)
         {
             CompositionTarget.Rendering -= OnFrame;
             _animating = false;
@@ -622,6 +632,7 @@ public partial class MainWindow : Window
         Pill.Clip = shape;
         Body.Draw(shape, _fill, _outline);
         _viewsShift.Y = _slide.Value;
+        PlaceDots(w, h, top);
         if (_volumeLevel.Shown || _brightnessLevel.Shown) PlaceLevels();
     }
 

@@ -6,9 +6,7 @@ namespace Divi;
 /// <summary>The Updates page: look for a version, install it, install this one again, or go back.</summary>
 public partial class SettingsWindow
 {
-    private const int UpdatesPage = 6;
-
-    internal void ShowUpdates() => Nav.SelectedIndex = UpdatesPage;
+    internal void ShowUpdates() => GoTo("General", "Updates");
 
     private void StartUpdates()
     {

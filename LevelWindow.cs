@@ -32,17 +32,9 @@ public sealed class LevelWindow : Window
     private readonly DispatcherTimer _leave = new();
     private bool _hovered;
 
-    // Thread design: a thin line showing the level, which opens into the full slider for the mouse.
-    private const double Line = 8;
-    private readonly Border _lineFill = new() { Background = Brushes.White, CornerRadius = new(1.5) };
-    private readonly Grid _line;
-    private readonly Spring _open = new(1, 0.22, 0.12);
     private IslandDesign _design;
     private Brush? _fill;
     private Pen? _outline;
-    private TimeSpan _lastFrame;
-    private bool _opening;
-
 
     public event Action<double>? Moved;
     public event Action? IconClicked;
@@ -67,14 +59,9 @@ public sealed class LevelWindow : Window
 
         _button = new Border { Background = Brushes.Transparent, Child = _icon };
         _parts = new DockPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Children = { _button, _percent, _bar } };
-        _line = new Grid
-        {
-            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false,
-            Children = { new Border { Background = new SolidColorBrush(Color.FromArgb(0x3C, 0xFF, 0xFF, 0xFF)), CornerRadius = new(1.5) }, _lineFill },
-        };
         _body = new Grid
         {
-            Background = Brushes.Transparent, Opacity = 0, RenderTransform = _shift, Children = { _shell, _line, _parts },
+            Background = Brushes.Transparent, Opacity = 0, RenderTransform = _shift, Children = { _shell, _parts },
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
         };
         Content = new Grid { Children = { _body } };
@@ -89,7 +76,6 @@ public sealed class LevelWindow : Window
     {
         _bar.Value = level;
         _percent.Text = level.ToString("P0");
-        ShowLine();
         if (icon is not null) _icon.Kind = icon;
     }
 
@@ -97,12 +83,10 @@ public sealed class LevelWindow : Window
     {
         _atEdge = atEdge;
         (_design, _fill, _outline) = (design, fill, outline);
-        if (design != IslandDesign.Thread || !Shown) OpenTo(design == IslandDesign.Thread ? 0 : 1, now: true);
         double gap = IslandShape.TopGap(design), thick = atEdge ? Upright : Flat;
         _depth = gap + thick + OutlineRoom;
 
         DrawShape();
-        ShowLine();
 
         _body.Width = atEdge ? _depth : FullLength;
         _body.Height = atEdge ? FullLength : _depth;
@@ -128,58 +112,12 @@ public sealed class LevelWindow : Window
     private void DrawShape()
     {
         if (_fill is null) return;
-        double open = _open.Value, full = _atEdge ? Upright : Flat, thick = Math.Max(Line, Line + (full - Line) * open);
+        double thick = _atEdge ? Upright : Flat;
         var box = new Rect(Shoulder, IslandShape.TopGap(_design), Length, thick);
-        // An open thread has the notch shape, the same as the island's.
-        var design = _design == IslandDesign.Thread ? IslandDesign.Notch : _design;
-        var shape = IslandShape.Build(design, box, Math.Min(thick / 2, _atEdge ? 20 : full / 2)).Clone();
+        var shape = IslandShape.Build(_design, box, _atEdge ? 20 : thick / 2).Clone();
         if (_atEdge) shape.Transform = new MatrixTransform(_left ? new Matrix(0, 1, 1, 0, 0, 0) : new Matrix(0, 1, -1, 0, _depth, 0));
         shape.Freeze();
         _shell.Draw(shape, _fill, _outline);
-
-        // The line fades out early and the contents fade in late, so they never overlap.
-        _line.Opacity = Math.Clamp(1 - open * 2.5, 0, 1);
-        _parts.Opacity = Math.Clamp(open * 2.5 - 1.5, 0, 1);
-        _parts.IsHitTestVisible = open > 0.5;
-    }
-
-    private void ShowLine()
-    {
-        const double thin = 3, inset = (Line - thin) / 2, end = 10, length = Length - end * 2;
-        (_line.Width, _line.Height) = _atEdge ? (thin, length) : (length, thin);
-        _line.Margin = _atEdge ? new(_left ? inset : _depth - inset - thin, Shoulder + end, 0, 0) : new(Shoulder + end, inset, 0, 0);
-        double filled = length * _bar.Value;
-        (_lineFill.Width, _lineFill.Height) = _atEdge ? (thin, filled) : (filled, thin);
-        _lineFill.HorizontalAlignment = HorizontalAlignment.Left;
-        _lineFill.VerticalAlignment = VerticalAlignment.Bottom;
-    }
-
-    private void OpenTo(double target, bool now = false)
-    {
-        _open.Target = target;
-        if (now || !SystemParameters.ClientAreaAnimation)
-        {
-            _open.Snap();
-            DrawShape();
-        }
-        else if (!_opening && _open.Value != target)
-        {
-            _opening = true;
-            _lastFrame = TimeSpan.Zero;
-            CompositionTarget.Rendering += OnFrame;
-        }
-    }
-
-    private void OnFrame(object? sender, EventArgs e)
-    {
-        var now = ((RenderingEventArgs)e).RenderingTime;
-        if (now == _lastFrame) return;
-        _open.Advance(_lastFrame == TimeSpan.Zero ? 1.0 / 60 : Math.Min((now - _lastFrame).TotalSeconds, 0.05), 0.004);
-        _lastFrame = now;
-        DrawShape();
-        if (_open.Value != _open.Target) return;
-        CompositionTarget.Rendering -= OnFrame;
-        _opening = false;
     }
 
     /// <summary>Told a few dozen times a second whether the mouse is here. Once it has gone, so does the slider.</summary>
@@ -190,7 +128,6 @@ public sealed class LevelWindow : Window
         {
             _hovered = true;
             _leave.Stop();
-            if (_design == IslandDesign.Thread) OpenTo(1);
         }
         else if (_hovered)
         {
@@ -206,7 +143,6 @@ public sealed class LevelWindow : Window
         Shown = true;
         if (!IsVisible)
         {
-            if (_design == IslandDesign.Thread) OpenTo(0, now: true);
             _shift.BeginAnimation(TranslateTransform.XProperty, null);
             _shift.BeginAnimation(TranslateTransform.YProperty, null);
             (_shift.X, _shift.Y) = (Outside.X, Outside.Y);

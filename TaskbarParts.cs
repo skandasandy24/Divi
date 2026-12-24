@@ -64,30 +64,6 @@ internal sealed class Smooth(bool grow = false) : Decorator
     }
 }
 
-/// <summary>Three parts with the second exactly in the middle: both sides get the width of the wider one.</summary>
-internal sealed class Halves : Panel
-{
-    private double _side;
-
-    public double Space { get; init; }
-
-    protected override Size MeasureOverride(Size room)
-    {
-        foreach (UIElement part in Children) part.Measure(new(double.PositiveInfinity, room.Height));
-        _side = Math.Max(Children[0].DesiredSize.Width, Children[2].DesiredSize.Width);
-        return new(_side * 2 + Space * 2 + Children[1].DesiredSize.Width, Children.Cast<UIElement>().Max(c => c.DesiredSize.Height));
-    }
-
-    protected override Size ArrangeOverride(Size room)
-    {
-        double middle = Children[1].DesiredSize.Width;
-        Children[0].Arrange(new(0, 0, _side, room.Height));
-        Children[1].Arrange(new(_side + Space, 0, middle, room.Height));
-        Children[2].Arrange(new(_side + middle + Space * 2, 0, _side, room.Height));
-        return room;
-    }
-}
-
 /// <summary>
 /// Three parts across the whole width: the first at the left, the second in the middle of the
 /// width, the third at the right. The middle one moves aside rather than cover the others.
@@ -354,6 +330,40 @@ internal sealed class AppButton : Grid
     private static Geometry Angled(double width) => Geometry.Parse(width < 8
         ? "M3.5,0 L7,3.5 3.5,7 0,3.5Z"
         : FormattableString.Invariant($"M4,0 L{width - 4},0 {width},4 0,4Z"));
+
+    /// <summary>Where the picture is on the screen, in pixels and without the lift under the mouse, and the picture itself.</summary>
+    internal (Int32Rect Place, ImageSource? Picture) ForAnimation()
+    {
+        Point first = _button.PointToScreen(new(8, 8)), last = _button.PointToScreen(new(_button.ActualWidth - 8, _button.ActualHeight - 8));
+        return (new((int)first.X, (int)first.Y, (int)(last.X - first.X), (int)(last.Y - first.Y)), _picture.Source);
+    }
+
+    /// <summary>A window landed in the icon: it gives a little, more or less by style.</summary>
+    internal void Catch(WindowAnimation style)
+    {
+        double speed = style switch { WindowAnimation.Throw => 5, WindowAnimation.Spring => 3.6, WindowAnimation.Pill or WindowAnimation.PaperPlane => 1.6, _ => 0 };
+        if (speed == 0) return;
+        bool flat = style == WindowAnimation.Throw; // Pressed down and wider, instead of larger.
+        var size = new ScaleTransform();
+        var down = new TranslateTransform();
+        _picture.RenderTransformOrigin = new(0.5, 0.5);
+        _picture.RenderTransform = new TransformGroup { Children = { size, down } };
+        size.BeginAnimation(ScaleTransform.ScaleXProperty, Give(1));
+        size.BeginAnimation(ScaleTransform.ScaleYProperty, Give(flat ? -1 : 1));
+        if (flat) down.BeginAnimation(TranslateTransform.YProperty, Give(16, 0));
+
+        // A spring that starts with a push: 1 + e^(-7.5t) * sin(19t), as one picture every 60th of a second.
+        DoubleAnimationUsingKeyFrames Give(double by, double from = 1)
+        {
+            var moves = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            for (int i = 0; i <= 36; i++)
+            {
+                double t = i / 60.0, x = i == 36 ? 0 : speed / 19.1 * Math.Exp(-7.5 * t) * Math.Sin(19.1 * t);
+                moves.KeyFrames.Add(new LinearDoubleKeyFrame(from + by * x, TimeSpan.FromSeconds(t)));
+            }
+            return moves;
+        }
+    }
 
     internal void ShowPicture(ImageSource picture)
     {

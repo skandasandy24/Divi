@@ -116,11 +116,13 @@ public sealed partial class TaskbarWindow
         {
             _time = new TextBlock { FontSize = 27, FontWeight = FontWeights.Bold };
             _today = Words(out _weekday, out _day);
-            _today.Margin = new(4, 0, 24, 0);
+            _today.Margin = new(6, 0, 12, 0);
             status.Children.Add(bell);
-            DockPanel.SetDock(status, Dock.Right);
-            var right = new DockPanel { LastChildFill = false, Children = { status, music, _today } };
-            Add(new Halves { Space = 22, Children = { apps, (_clock = Press(_time, double.NaN, "Calendar", () => Keys(WinKey, N))), right } }, new(18, 0, 16, 0));
+            // Apps, music, time: each only as wide as it needs. The room around a part is its own, so it goes when the part does.
+            _music.Margin = new(16, 0, 0, 0);
+            _clock = Press(_time, double.NaN, "Calendar", () => Keys(WinKey, N));
+            _clock.Margin = new(12, 0, 10, 0);
+            Add(Row(apps, music, _clock, _today, status), new(18, 0, 16, 0));
         }
         else
         {
@@ -451,8 +453,49 @@ public sealed partial class TaskbarWindow
 
     private void Use(AppButton button)
     {
-        OpenApps.Switch(button.Entry, Native.GetForegroundWindow());
+        if (!Animate(button, Native.GetForegroundWindow())) OpenApps.Switch(button.Entry, Native.GetForegroundWindow());
         _soon.Start();
+    }
+
+    private WindowAnimator? _animator;
+#if DEBUG
+    internal bool DemoAnimates;
+    internal WindowAnimator? AnimatorNow => _animator;
+    internal void ClickFirst() => Use(_buttons[0].Button);
+#else
+    private const bool DemoAnimates = false;
+#endif
+
+    private void PrepareAnimator()
+    {
+        if (_animator is not null || _demo && !DemoAnimates || _closing || _settings.WindowAnimation == WindowAnimation.Off) return;
+        _animator = new();
+        _animator.Landed += (window, style) => Dispatcher.BeginInvoke(() =>
+        {
+            if (_buttons.Find(b => b.Button.Entry.Windows.Any(w => w.Handle == window)).Button is { } button) button.Catch(style);
+        });
+    }
+
+    /// <summary>Does the same as <see cref="OpenApps.Switch"/>, for a click that puts a window away or brings one back.</summary>
+    /// <returns>False when there is nothing to animate.</returns>
+    private bool Animate(AppButton button, IntPtr front)
+    {
+        var windows = button.Entry.Windows;
+        if (windows.Count == 0 || _settings.WindowAnimation == WindowAnimation.Off || !SystemParameters.ClientAreaAnimation) return false;
+        PrepareAnimator();
+        if (_animator is null) return false;
+        if (windows.FirstOrDefault(w => _animator.IsMoving(w.Handle)) is { } moving) { _animator.Turn(moving.Handle); return true; }
+
+        bool isFront = windows.Any(w => w.Handle == front);
+        var window = !isFront ? windows[0].Handle : windows.Count == 1 ? front : windows[^1].Handle;
+        bool opening = window != front;
+        if (opening && !OpenApps.IsAway(window)) return false; // Only behind other windows.
+
+        var (icon, label) = button.ForAnimation();
+        var (pixels, width) = WindowAnimator.Label(label, button.Entry.Name);
+        double top = ((FrameworkElement)_bar.Children[0]).PointToScreen(new(0, 0)).Y;
+        _animator.Start(new(window, _settings.WindowAnimation, icon, pixels, width, (int)top), opening);
+        return true;
     }
 
     // ---- Menus --------------------------------------------------------------
@@ -533,6 +576,20 @@ public sealed partial class TaskbarWindow
     }
 
     internal bool MenuOpen => _menu?.IsOpen == true;
+
+    /// <summary>The whole bar and its parts from left to right as they are on the screen now, hidden parts left out.</summary>
+    internal List<(string Name, double Left, double Right)> PartsNow
+    {
+        get
+        {
+            (string, FrameworkElement?)[] parts = [("bar", _bar), ("apps", _apps), ("music", _music), ("clock", _clock), ("date", _today), ("status", _caret?.Parent as FrameworkElement)];
+            return [.. parts.Where(p => p.Item2 is { IsVisible: true, ActualWidth: > 0 }).Select(p =>
+            {
+                var box = p.Item2!.TransformToAncestor(this).TransformBounds(new(0, 0, p.Item2.ActualWidth, p.Item2.ActualHeight));
+                return (p.Item1, box.Left, box.Right);
+            })];
+        }
+    }
 
     internal IEnumerable<BarApp> AppsNow => _buttons.Select(b => b.Button.Entry);
 #endif

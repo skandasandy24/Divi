@@ -574,5 +574,109 @@ internal static class DebugTaskbar
         Note($"wrong: {wrong}");
         Environment.Exit(0);
     }
+
+    /// <summary>The Notch bar with few and many apps, in every size, with and without music, time and date: order, gaps, middle.</summary>
+    internal static async Task Notch(Application app, string folder, Func<Window, string, int, Task> shot, BitmapSource cover)
+    {
+        var log = new List<string>();
+        var settings = new Settings { TaskbarLook = TaskbarLook.Notch, TaskbarSeconds = true };
+        var island = new MainWindow(settings) { IsDemo = true };
+        app.MainWindow = island;
+        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var pictures = new List<(string Path, ImageSource Picture)>();
+        foreach (string file in (string[])["explorer.exe", @"System32\notepad.exe", @"System32\mspaint.exe", "regedit.exe", @"System32\Taskmgr.exe", @"System32\cmd.exe", @"System32\control.exe"])
+            if (await OpenApps.Picture(Path.Combine(windows, file)) is { } picture) pictures.Add((file, picture));
+        var bar = new TaskbarWindow(settings, island.Media, island.Audio, () => { }, demo: true) { Top = -3000 };
+        bar.Show();
+        foreach (int count in (int[])[2, 11, 20, 34])
+            foreach (var size in Enum.GetValues<TaskbarSize>())
+            {
+                settings.TaskbarSize = size;
+                foreach (string music in (string[])["none", "song", "long"])
+                {
+                    if (music == "none") island.Media.ClearDemo();
+                    else if (music == "song") island.Media.LoadDemo(cover);
+                    else island.Media.LoadDemo(cover, "A very long song name that can never fit on a taskbar", "And an artist with a long name as well");
+                    bar.Demo([.. Enumerable.Range(0, count).Select(i => (new BarApp("x" + i, null, "Example", "x", i % 3 == 1 ? [new(i + 1, "Example", null, "x")] : []), pictures[i % pictures.Count].Picture))], 2);
+                    await Task.Delay(900);
+                    Look($"{count} apps, {size}, {music}", music == "none" ? "apps clock date status" : "apps music clock status");
+                    if (size == TaskbarSize.Large || count == 11) await shot(bar, $"{count}-{size}-{music}", 100);
+                }
+            }
+        settings.TaskbarSize = TaskbarSize.Normal;
+        island.Media.LoadDemo(cover);
+        void Apps() => bar.Demo([.. pictures.Select((p, i) => (new BarApp(p.Path, null, "Example", "x", []), p.Picture))], 1);
+        Apps();
+        settings.TaskbarTime = false; await Task.Delay(900); Look("no time, song", "apps music status");
+        island.Media.ClearDemo(); await Task.Delay(900); Look("no time", "apps date status");
+        settings.TaskbarDate = false; await Task.Delay(900); Look("no time or date", "apps status");
+        settings.TaskbarTime = true; await Task.Delay(900); Look("no date", "apps clock status");
+        settings.TaskbarLeft = true; settings.TaskbarDate = true; Apps(); await Task.Delay(900); Look("at the left", "apps clock date status", left: true);
+        File.WriteAllLines(Path.Combine(folder, "notch.txt"), log);
+        Environment.Exit(0);
+
+        void Look(string what, string order, bool left = false)
+        {
+            var all = bar.PartsNow;
+            var (_, start, end) = all[0];
+            var parts = all.Skip(1).ToList();
+            double scale = settings.TaskbarSize switch { TaskbarSize.Small => 0.86, TaskbarSize.Large => 1.14, _ => 1 };
+            double[] gaps = [.. parts.Zip(parts.Skip(1), (a, b) => b.Left - a.Right)];
+            bool inOrder = string.Join(" ", parts.Select(p => p.Name)) == order && gaps.All(g => g > -0.5);
+            bool tight = gaps.All(g => g <= 32 * scale);
+            bool placed = left ? start < 40 : Math.Abs((start + end) / 2 - bar.ActualWidth / 2) < 1.5;
+            bool onScreen = start >= 0 && end <= bar.ActualWidth;
+            log.Add($"{(inOrder && tight && placed && onScreen ? "ok" : "WRONG")}: {what}: width {end - start:F0}, gaps {string.Join(" ", gaps.Select(g => g.ToString("F0")))}, order {inOrder}, tight {tight}, placed {placed}, on screen {onScreen}");
+        }
+    }
+
+    /// <summary>Closes example apps, each a program of its own and off the screen: one that ends, some that run on.</summary>
+    internal static async Task Closing(Application app, string folder)
+    {
+        var log = new List<string>();
+        void Check(string what, bool good) => log.Add($"{(good ? "ok" : "WRONG")}: {what}");
+        string script = Path.Combine(folder, "example-app.ps1");
+        File.WriteAllText(script, """
+            param([string]$kind)
+            Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
+            using System.Drawing; using System.Windows.Forms;
+            public class Example : Form {
+                int more; bool hides;
+                public Example(string title, int more, bool hides) { Text = title; this.more = more; this.hides = hides; StartPosition = FormStartPosition.Manual; Location = new Point(-4000, 100); Size = new Size(300, 200); }
+                protected override bool ShowWithoutActivation { get { return true; } }
+                protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= more; return p; } }
+                protected override void OnFormClosing(FormClosingEventArgs e) { if (hides) { e.Cancel = true; Hide(); } base.OnFormClosing(e); }
+                protected override void OnFormClosed(FormClosedEventArgs e) { Application.Exit(); System.Environment.Exit(0); }
+            }
+            '@
+            if ($kind -eq 'overlay') { (New-Object Example 'Example overlay', 0x080C0028, $false).Show() }
+            if ($kind -eq 'widget') { (New-Object Example 'Example widget', 0x08040008, $false).Show() }
+            else { (New-Object Example 'Example main', 0, ($kind -ne 'ends')).Show() }
+            [System.Windows.Forms.Application]::Run()
+            """);
+        async Task Try(string kind, string[] listed, bool runsOn)
+        {
+            using var run = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" {kind}") { CreateNoWindow = true, UseShellExecute = false })!;
+            // Only this example's windows, never another PowerShell of the user's.
+            BarApp? Mine() => OpenApps.Read([]).Select(a => a with { Windows = a.Windows.Where(w => { GetWindowThreadProcessId(w.Handle, out uint pid); return pid == run.Id; }).ToList() }).FirstOrDefault(a => a.Windows.Count > 0);
+            try
+            {
+                for (int i = 0; i < 80 && Mine() is null; i++) await Task.Delay(250);
+                await Task.Delay(1000);
+                var mine = Mine();
+                Check($"{kind}: on the taskbar: {string.Join(", ", (mine?.Windows ?? []).Select(w => w.Title).Order())}", mine is not null && mine.Windows.Select(w => w.Title).Order().SequenceEqual(listed));
+                if (mine is not null) OpenApps.Close(mine);
+                await Task.Delay(2500);
+                Check($"{kind}: {(run.HasExited ? "ended" : "runs on")} after Close", run.HasExited != runsOn);
+                Check($"{kind}: left the taskbar", Mine() is null);
+            }
+            finally { if (!run.HasExited) run.Kill(); }
+        }
+        await Task.WhenAll(Try("overlay", ["Example main"], true), Try("background", ["Example main"], true), Try("ends", ["Example main"], false), Try("widget", ["Example widget"], false));
+        File.WriteAllLines(Path.Combine(folder, "close.txt"), log);
+        Environment.Exit(0);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
 }
 #endif

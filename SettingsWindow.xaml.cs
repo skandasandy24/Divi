@@ -12,15 +12,15 @@ public partial class SettingsWindow : Window
         ("Floating", "A separate pill, just below the top of the screen."),
         ("Notch", "Attached to the roof of the screen, with curved shoulders."),
         ("Facet", "Attached to the roof, with clean angled edges."),
-        ("Thread", "A fine line along the roof that opens when you click it. It also shows song and timer progress."),
+        ("Trio", "A separate pill with a dot on each side. You choose what the dots are."),
     ];
 
     private static readonly (string Name, string Note)[] LookInfo =
     [
         ("Glass", "One floating bar of frosted glass, with the wallpaper showing through."),
-        ("Trio", "Three black islands: apps, music, and the time."),
+        ("Notch", "Curved shoulders flow out of the bottom edge, with the time in big digits."),
         ("Facet", "Rises from the bottom edge with cut corners, like the Facet island."),
-        ("Notch", "Curved shoulders flow out of the bottom edge, with the time big in the middle."),
+        ("Trio", "Three black islands: apps, music, and the time."),
     ];
 
     /// <summary>What each version brought, newest first. Close versions share a card where the notes don't tell them apart.</summary>
@@ -31,6 +31,18 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.1", "24 Dec 2026",
+        [
+            "Settings are sorted by what they are for: General, Appearance, Features, Behaviour, and Alerts & apps",
+            "Tabs at the top pick the part: Dynamic Island, Taskbar or Side sliders",
+            "New island design, Trio: a pill with a dot on each side. Choose the dots: media, calendar, battery, timer, processor, RAM, or Claude and Codex usage",
+            "The Thread design is gone. Islands that used it are Floating now.",
+            "System page: clearer names under the dials, RAM and the drive that Windows is on",
+            "The Notch taskbar is only as wide as it needs to be, with the time after the music",
+            "Window animations: click an open app on the Divi taskbar and its window glides, folds, melts or flies into the icon and back. Eleven styles under Appearance, Taskbar.",
+            "The taskbar designs are in the same order as the island's",
+            "Closing an app from the Divi taskbar no longer ends apps that keep running in the background",
+        ]),
         new("0.16.0", "23 Dec 2026",
         [
             "Divi tells you when a new version is out, and waits until your game is over",
@@ -68,7 +80,7 @@ public partial class SettingsWindow : Window
         [
             "Taskbar: a full width bar from edge to edge, opaque, translucent or transparent",
             "Softer glow, and Wi-Fi and sound light up on their own",
-            "The battery right of the sound, in five styles to choose from under Taskbar",
+            "The battery right of the sound, in five styles to choose from under Appearance, Taskbar",
         ]),
         new("0.15.1", "18 Dec 2026",
         [
@@ -78,7 +90,7 @@ public partial class SettingsWindow : Window
         ]),
         new("0.15.0", "18 Dec 2026",
         [
-            "Divi's own taskbar, in four looks: Glass, Trio, Facet and Notch. Switch it on under Taskbar.",
+            "Divi's own taskbar, in four looks: Glass, Trio, Facet and Notch. Switch it on under General.",
         ]),
         new("0.14.1 – 0.14.2", "16 Dec 2026",
         [
@@ -88,10 +100,10 @@ public partial class SettingsWindow : Window
         new("0.13 – 0.14", "16 Dec 2026",
         [
             "Click the big day in the calendar to see the whole month",
-            "A step by step guide to connect Discord, under Integrations. Your Application ID stays hidden.",
+            "A step by step guide to connect Discord, under Alerts & apps. Your Application ID stays hidden.",
             "Claude's 5-hour and weekly limits in percent on the usage page, next to Codex",
             "Claude's limits are asked for when you open the usage page, so they are up to date",
-            "Switching Claude Code or Codex off under Integrations also takes it off the usage page",
+            "Switching Claude Code or Codex off under Alerts & apps also takes it off the usage page",
             "In this window only the switch itself reacts to a click, not the whole row",
         ]),
         new("0.12", "16 Dec 2026",
@@ -167,6 +179,7 @@ public partial class SettingsWindow : Window
         _island = island;
         _settings = settings;
         InitializeComponent();
+        ShowPage();
 
         (PillSlider.Minimum, PillSlider.Maximum) = (Settings.MinPill, Settings.MaxPill);
         (TextSlider.Minimum, TextSlider.Maximum) = (Settings.MinText, Settings.MaxText);
@@ -175,8 +188,10 @@ public partial class SettingsWindow : Window
 
         foreach (var design in Enum.GetValues<IslandDesign>()) Designs.Items.Add(DesignCard(design));
         Designs.SelectedIndex = (int)settings.Design;
+        LeftDotBox.ItemsSource = RightDotBox.ItemsSource = DotNames;
         foreach (var look in Enum.GetValues<TaskbarLook>()) Looks.Items.Add(LookCard(look));
         Looks.SelectedIndex = (int)settings.TaskbarLook;
+        AddAnimations(settings.WindowAnimation);
         BesideChoice.IsChecked = !settings.SlidersAtEdges;
         Clock12Choice.IsChecked = !settings.Clock24;
         GoneChoice.IsChecked = !settings.HidePeek;
@@ -199,6 +214,7 @@ public partial class SettingsWindow : Window
         Closed += (_, _) =>
         {
             settings.PropertyChanged -= OnSetting;
+            StopAnimations();
             _island.KeepOpen(false);
         };
     }
@@ -207,14 +223,17 @@ public partial class SettingsWindow : Window
     private static UIElement DesignCard(IslandDesign design)
     {
         const double width = 122, height = 62;
-        double h = design == IslandDesign.Thread ? 6 : 17, w = design == IslandDesign.Thread ? 56 : 58;
-        var box = new Rect((width - w) / 2, design == IslandDesign.Floating ? 7 : 0, w, h);
+        const double h = 17;
+        double w = design == IslandDesign.Trio ? 44 : 58, top = IslandShape.Floats(design) ? 7 : 0;
+        var shape = new GeometryGroup { FillRule = FillRule.Nonzero, Children = { IslandShape.Build(design, new Rect((width - w) / 2, top, w, h), h / 2) } };
+        if (design == IslandDesign.Trio)
+            foreach (int side in new[] { -1, 1 }) shape.Children.Add(new EllipseGeometry(new Point(width / 2 + side * (w / 2 + 4 + h / 2), top + h / 2), h / 2, h / 2));
         var screen = new Grid
         {
             Width = width, Height = height, ClipToBounds = true,
             Background = new LinearGradientBrush(Color.FromRgb(0x6F, 0xA8, 0xCF), Color.FromRgb(0x3F, 0x66, 0x8F), 90),
             Clip = new RectangleGeometry(new Rect(0, 0, width, height), 7, 7),
-            Children = { new System.Windows.Shapes.Path { Data = IslandShape.Build(design, box, h / 2), Fill = Brushes.Black } },
+            Children = { new System.Windows.Shapes.Path { Data = shape, Fill = Brushes.Black } },
         };
         return new StackPanel
         {
@@ -363,6 +382,9 @@ public partial class SettingsWindow : Window
     {
         LookNote.Text = LookInfo[(int)_settings.TaskbarLook].Note;
         DesignNote.Text = DesignInfo[(int)_settings.Design].Note;
+        DotsCard.Visibility = _settings.Design == IslandDesign.Trio ? Visibility.Visible : Visibility.Collapsed;
+        LeftDotBox.SelectedIndex = (int)_settings.LeftDot;
+        RightDotBox.SelectedIndex = (int)_settings.RightDot;
         RestNote.Text = _settings.SlidersAtEdges
             ? "When the mouse rests against the middle of the left or right screen edge."
             : "When the mouse rests at the very top of the screen, just left or right of the island.";
@@ -370,19 +392,77 @@ public partial class SettingsWindow : Window
 
     internal void Nav_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (Pages is null) return; // Still loading.
-        for (int i = 0; i < Pages.Children.Count; i++)
-            Pages.Children[i].Visibility = i == Nav.SelectedIndex ? Visibility.Visible : Visibility.Collapsed;
+        if (Pages is not null) ShowPage(); // Or still loading.
+    }
+
+    private void ShowPage()
+    {
+        if (Nav.SelectedItem is not ListBoxItem { Content: string page }) return;
+        PageTitle.Text = page;
+        var tabs = Pages.Children.OfType<StackPanel>().Where(p => p.Uid == page).Select(p => (string)p.Tag).ToArray();
+        // Whoever is busy with the taskbar stays with it on the next page.
+        string tab = tabs.Contains(_tab) ? _tab : tabs[0];
+        Tabs.ItemsSource = tabs;
+        Tabs.SelectedItem = tab;
+        ShowTab(); // Also when both pages have the tab: the list then sees no change.
+    }
+
+    /// <summary>The tab picked last. Pages that also have it open with it.</summary>
+    private string _tab = "";
+    private bool _updatesShown;
+
+    private void Tab_Changed(object sender, SelectionChangedEventArgs e) => ShowTab();
+
+    private void ShowTab()
+    {
+        if (Tabs.SelectedItem is not string tab) return; // Between two pages.
+        // Tabs that only one page has don't change what the others open with.
+        if (Pages.Children.OfType<StackPanel>().Count(p => (string)p.Tag == tab) > 1) _tab = tab;
+        foreach (var panel in Pages.Children.OfType<StackPanel>())
+            panel.Visibility = panel.Uid == PageTitle.Text && (string)panel.Tag == tab ? Visibility.Visible : Visibility.Collapsed;
         HideId();
         Scroller.ScrollToTop();
-        if (Nav.SelectedIndex == UpdatesPage) UpdatesOpened();
+        if (tab == "Updates" && !_updatesShown) UpdatesOpened();
+        _updatesShown = tab == "Updates";
     }
+
+    internal void GoTo(string page, string tab)
+    {
+        Nav.SelectedItem = Nav.Items.OfType<ListBoxItem>().First(i => (string)i.Content == page);
+        Tabs.SelectedItem = tab;
+    }
+
+    private void TaskbarOn_Click(object sender, RoutedEventArgs e) => _settings.Taskbar = true;
 
     private void Design_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!_ready || Designs.SelectedIndex < 0) return;
         _settings.Design = (IslandDesign)Designs.SelectedIndex;
         ShowNotes();
+    }
+
+    /// <summary>In the order of <see cref="DotKind"/>.</summary>
+    private static readonly string[] DotNames = ["None", "Media", "Calendar", "Battery", "Timer", "Processor", "RAM", "Claude usage", "Codex usage"];
+
+    /// <summary>Picking what the other side already has makes the two change places.</summary>
+    private void Dot_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || ((ComboBox)sender).SelectedIndex < 0) return;
+        var picked = (DotKind)((ComboBox)sender).SelectedIndex;
+        var (left, right) = (_settings.LeftDot, _settings.RightDot);
+        bool same = picked != DotKind.None;
+        if (sender == LeftDotBox)
+        {
+            if (picked == left) return;
+            _settings.LeftDot = picked;
+            if (same && picked == right) _settings.RightDot = left;
+        }
+        else
+        {
+            if (picked == right) return;
+            _settings.RightDot = picked;
+            if (same && picked == left) _settings.LeftDot = right;
+        }
     }
 
     private void Startup_Click(object sender, RoutedEventArgs e) => QuickControls.StartWithWindows = StartupBox.IsChecked == true;

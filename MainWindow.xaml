@@ -168,6 +168,9 @@
          Pill is a fixed-size sheet cut to shape by its Clip. Animating the clip needs no layout and no
          pixel rounding, which keeps the movement smooth. -->
     <Grid x:Name="Stage" HorizontalAlignment="Center" VerticalAlignment="Top">
+        <!-- Trio design: behind the island, so they come out from under it -->
+        <local:IslandDot x:Name="DotLeft" />
+        <local:IslandDot x:Name="DotRight" />
         <local:Shell x:Name="Body" />
         <Grid x:Name="Pill" Background="Transparent" MouseEnter="Pill_MouseEnter" MouseLeave="Pill_MouseLeave"
               MouseLeftButtonUp="Pill_Click"
@@ -193,14 +196,6 @@
                         <local:Icon x:Name="IdleIcon" Kind="timer" Size="15" Foreground="#FFB340" VerticalAlignment="Center" Margin="0,0,6,0" />
                         <TextBlock x:Name="IdleClock" FontSize="{DynamicResource ClockFont}" FontWeight="Bold" VerticalAlignment="Center" />
                     </StackPanel>
-                </Grid>
-
-                <!-- Thread design at rest: a fine line along the top of the screen -->
-                <Grid x:Name="LineView">
-                    <Grid Height="3" Margin="10,0" VerticalAlignment="Center">
-                        <Border CornerRadius="1.5" Background="#3CFFFFFF" />
-                        <Border x:Name="LineFill" CornerRadius="1.5" HorizontalAlignment="Left" Width="0" />
-                    </Grid>
                 </Grid>
 
                 <!-- Music, small -->
@@ -430,11 +425,11 @@
                         </StackPanel>
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <local:Gauge x:Name="MemoryGauge" Width="64" Height="64" />
-                            <TextBlock x:Name="MemoryName" Text="Memory GB" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="0,2,0,0" />
+                            <TextBlock x:Name="MemoryName" Text="RAM" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="0,2,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
                             <local:Gauge x:Name="DiskGauge" Width="64" Height="64" />
-                            <TextBlock x:Name="DiskName" Text="GB free" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="0,2,0,0" />
+                            <TextBlock x:Name="DiskName" Text="C: free" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" Margin="0,2,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="3" VerticalAlignment="Center">
                             <local:Gauge x:Name="NetGauge" Width="64" Height="64" />
