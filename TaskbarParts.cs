@@ -93,6 +93,15 @@ internal sealed class Spread : Panel
 internal sealed class Segment : Grid
 {
     private readonly Shell _shell = new();
+    private readonly Action _draw;
+    private Brush _fill;
+
+    /// <summary>Another background, with everything on it left alone.</summary>
+    public void Paint(Brush fill)
+    {
+        _fill = fill;
+        if (ActualWidth > 0) _draw();
+    }
 
     /// <param name="full">A flat strip from edge to edge, with the line only along its top.</param>
     /// <param name="shadow">A faint shadow behind what is on it, for a strip with nothing behind the icons.</param>
@@ -103,11 +112,13 @@ internal sealed class Segment : Grid
         var holder = new Border { Padding = room, Child = content };
         if (shadow) holder.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 0, Opacity = 0.55, Color = Colors.Black };
         Children.Add(holder);
-        SizeChanged += (_, _) =>
+        _fill = fill;
+        _draw = () =>
         {
-            if (full) _shell.Draw(new RectangleGeometry(new(0, 0, ActualWidth, ActualHeight)), fill, null, outline is null ? null : new LineGeometry(new(0, outline.Thickness / 2), new(ActualWidth, outline.Thickness / 2)), outline);
-            else _shell.Draw(Outline(DesignOf(look), new(0, 0, ActualWidth, ActualHeight)), fill, outline);
+            if (full) _shell.Draw(new RectangleGeometry(new(0, 0, ActualWidth, ActualHeight)), _fill, null, outline is null ? null : new LineGeometry(new(0, outline.Thickness / 2), new(ActualWidth, outline.Thickness / 2)), outline);
+            else _shell.Draw(Outline(DesignOf(look), new(0, 0, ActualWidth, ActualHeight)), _fill, outline);
         };
+        SizeChanged += (_, _) => _draw();
     }
 
     public static IslandDesign DesignOf(TaskbarLook look) => look switch

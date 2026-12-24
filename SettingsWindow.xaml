@@ -390,6 +390,17 @@
                             <RadioButton x:Name="TransparentChoice" Content="Transparent, only the icons" Checked="Background_Checked" />
                         </StackPanel>
                     </Border>
+                    <Border x:Name="TaskbarClearCard" Style="{StaticResource CardBox}" Margin="0,6,0,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock x:Name="TaskbarClearText" DockPanel.Dock="Right" />
+                                <TextBlock Text="Transparency" />
+                            </DockPanel>
+                            <Slider x:Name="TaskbarClearSlider" AutomationProperties.Name="Taskbar transparency" Margin="0,4,0,0" ValueChanged="TaskbarClear_Changed"
+                                    TickFrequency="0.05" IsSnapToTickEnabled="True" LargeChange="0.1" SmallChange="0.05" IsMoveToPointEnabled="True" />
+                            <TextBlock Style="{StaticResource Note}" Text="Only the background of the bar. Icons and text stay clear." />
+                        </StackPanel>
+                    </Border>
                     <TextBlock Style="{StaticResource Group}" Text="Apps and size" />
                     <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
                         <StackPanel>

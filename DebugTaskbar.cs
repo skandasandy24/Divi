@@ -105,6 +105,78 @@ internal static class DebugTaskbar
         Environment.Exit(0);
     }
 
+    /// <summary>Every look at several levels of transparency, pictured over something bright.</summary>
+    public static async Task Clear(Application app, string folder, BitmapSource cover)
+    {
+        var log = new List<string>();
+        void Check(string what, bool good) => log.Add($"{(good ? "ok" : "WRONG")}: {what}");
+        static string Alphas(Brush b) => b is LinearGradientBrush g ? string.Join("-", g.GradientStops.Select(s => s.Color.A)) : ((SolidColorBrush)b).Color.A.ToString();
+
+        var settings = new Settings();
+        var island = new MainWindow(settings) { IsDemo = true };
+        app.MainWindow = island;
+        island.Media.LoadDemo(cover);
+        var behind = new Window
+        {
+            WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true,
+            Left = 0, Width = SystemParameters.PrimaryScreenWidth, Height = 120, Top = SystemParameters.PrimaryScreenHeight - 120, Background = new LinearGradientBrush(Colors.Teal, Colors.Orange, 0),
+        };
+        behind.Show();
+        var bar = new TaskbarWindow(settings, island.Media, island.Audio, () => { }, demo: true);
+        bar.Show();
+
+        // As it was before there was a slider.
+        Check($"Glass as before: {Alphas(bar.FillNow)}", Windows10.Here || Alphas(bar.FillNow) == "92-122");
+        settings.TaskbarLook = TaskbarLook.Notch;
+        settings.Transparency = 0.3;
+        Check($"the others follow the island until it is used: {Alphas(bar.FillNow)}", Alphas(bar.FillNow) == "178");
+        settings.TaskbarFull = true;
+        Check($"translucent strip as before: {Alphas(bar.FillNow)}", Windows10.Here || Alphas(bar.FillNow) == "102");
+        settings.TaskbarFull = false;
+
+        foreach (double clear in (double[])[0, 0.45, 0.9])
+        {
+            settings.TaskbarTransparency = clear;
+            foreach (var look in Enum.GetValues<TaskbarLook>())
+            {
+                settings.TaskbarLook = look;
+                if (look == TaskbarLook.Glass) bar.UseGlass();
+                await Task.Delay(500);
+                Screen(Path.Combine(folder, $"{look}-{clear * 100:00}.png"), behind);
+                string alphas = Alphas(bar.FillNow);
+                Check($"{look} at {clear:P0}: {alphas}", (clear, look == TaskbarLook.Glass) switch
+                {
+                    (0, true) => alphas == "255-255", (0, false) => alphas == "255",
+                    (0.45, true) => alphas == "129-152", (0.45, false) => alphas == "140",
+                    (_, true) => alphas == "3-48", _ => alphas is "25" or "26",
+                });
+            }
+            settings.TaskbarFull = true;
+            settings.TaskbarBackground = TaskbarBackground.Translucent;
+            bar.UseGlass();
+            await Task.Delay(500);
+            Screen(Path.Combine(folder, $"Strip-{clear * 100:00}.png"), behind);
+            settings.TaskbarBackground = TaskbarBackground.Opaque;
+            Check($"opaque stays opaque at {clear:P0}", Alphas(bar.FillNow) == "255");
+            settings.TaskbarBackground = TaskbarBackground.Transparent;
+            Check($"transparent stays transparent at {clear:P0}", Alphas(bar.FillNow) == "0");
+            settings.TaskbarBackground = TaskbarBackground.Translucent;
+            settings.TaskbarFull = false;
+        }
+        settings.TaskbarLook = TaskbarLook.Trio;
+        settings.TaskbarTransparency = 0.9;
+        await Task.Delay(300);
+        settings.TaskbarTransparency = 0.1; // Without another look in between: repainted in place.
+        await Task.Delay(300);
+        Screen(Path.Combine(folder, "Trio-dragged-10.png"), behind);
+
+        settings.TaskbarTransparency = 7;
+        Check("too much is cut", settings.TaskbarTransparency == Settings.MaxTaskbarTransparency);
+        Check("saved and read", Settings.Read(settings.Written()).TaskbarTransparency == Settings.MaxTaskbarTransparency && Settings.Read("{}").TaskbarTransparency is null);
+        File.WriteAllLines(Path.Combine(folder, "log.txt"), log);
+        Environment.Exit(0);
+    }
+
     /// <summary>The bottom right of the screen, where the battery is.</summary>
     private static void Corner(string file)
     {

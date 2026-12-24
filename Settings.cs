@@ -22,7 +22,7 @@ public sealed class Settings : INotifyPropertyChanged
 {
     public const double MinPill = 0.9, MaxPill = 1.25;
     public const double MinText = 0.9, MaxText = 1.2;
-    public const double MaxTransparency = 0.5;
+    public const double MaxTransparency = 0.5, MaxTaskbarTransparency = 0.9;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -132,6 +132,8 @@ public sealed class Settings : INotifyPropertyChanged
     /// <summary>The battery right of the sound. Only on a PC that has one.</summary>
     public bool TaskbarBattery { get; set => Set(ref field, value); } = true;
     public BatteryStyle TaskbarBatteryStyle { get; set => Set(ref field, Enum.IsDefined(value) ? value : BatteryStyle.Outside); } = BatteryStyle.Outside;
+    /// <summary>How much shows through the bar. Null until it is chosen: every look then has its own, see TaskbarWindow.SeeThrough.</summary>
+    public double? TaskbarTransparency { get; set => Set(ref field, value is { } v ? Math.Clamp(v, 0, MaxTaskbarTransparency) : null); }
     /// <summary>What the full-width strip is made of.</summary>
     public TaskbarBackground TaskbarBackground { get; set => Set(ref field, Enum.IsDefined(value) ? value : TaskbarBackground.Translucent); } = TaskbarBackground.Translucent;
 

@@ -43,6 +43,7 @@ public partial class SettingsWindow : Window
             "The taskbar designs are in the same order as the island's",
             "Closing an app from the Divi taskbar no longer ends apps that keep running in the background",
             "Pinned apps such as Discord no longer get a second icon on the Divi taskbar when they open, and pins survive the app's updates",
+            "Transparency slider for the Divi taskbar, under Appearance, Taskbar",
             "Windows 10: the Divi taskbar's hidden icons, notifications, calendar, network and sound buttons open the panels of Windows 10",
         ]),
         new("0.16.0", "23 Dec 2026",
@@ -186,6 +187,7 @@ public partial class SettingsWindow : Window
         (PillSlider.Minimum, PillSlider.Maximum) = (Settings.MinPill, Settings.MaxPill);
         (TextSlider.Minimum, TextSlider.Maximum) = (Settings.MinText, Settings.MaxText);
         (ClearSlider.Minimum, ClearSlider.Maximum) = (0, Settings.MaxTransparency);
+        (TaskbarClearSlider.Minimum, TaskbarClearSlider.Maximum) = (0, Settings.MaxTaskbarTransparency);
         DataContext = settings; // After the limits, so they can't cut a saved value short.
 
         foreach (var design in Enum.GetValues<IslandDesign>()) Designs.Items.Add(DesignCard(design));
@@ -203,6 +205,7 @@ public partial class SettingsWindow : Window
         (settings.HoverWait switch { HoverWait.Quick => QuickChoice, HoverWait.Slow => SlowChoice, _ => NormalHoverChoice }).IsChecked = true;
         (settings.TaskbarBackground switch { TaskbarBackground.Opaque => OpaqueChoice, TaskbarBackground.Transparent => TransparentChoice, _ => TranslucentChoice }).IsChecked = true;
         AddBatteryChoices(settings.TaskbarBatteryStyle);
+        ShowTaskbarClear();
         settings.PropertyChanged += OnSetting;
         StartupBox.IsChecked = QuickControls.StartWithWindows;
         ShowLinks();
@@ -312,6 +315,24 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private bool _showingClear;
+
+    /// <summary>The slider stands at what the bar looks like now, also before anything was chosen. Opaque and Transparent speak for themselves.</summary>
+    private void ShowTaskbarClear()
+    {
+        TaskbarClearCard.Visibility = !_settings.TaskbarFull || _settings.TaskbarBackground == TaskbarBackground.Translucent ? Visibility.Visible : Visibility.Collapsed;
+        double clear = TaskbarWindow.SeeThrough(_settings);
+        TaskbarClearText.Text = clear.ToString("P0");
+        _showingClear = true;
+        TaskbarClearSlider.Value = clear;
+        _showingClear = false;
+    }
+
+    private void TaskbarClear_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_ready && !_showingClear) _settings.TaskbarTransparency = Math.Round(e.NewValue, 2);
+    }
+
     private void Background_Checked(object sender, RoutedEventArgs e)
     {
         if (_ready) _settings.TaskbarBackground = sender == OpaqueChoice ? TaskbarBackground.Opaque : sender == TransparentChoice ? TaskbarBackground.Transparent : TaskbarBackground.Translucent;
@@ -378,7 +399,7 @@ public partial class SettingsWindow : Window
         _settings.WhatsApp = on;
     }
 
-    private void OnSetting(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => ShowNotes();
+    private void OnSetting(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { ShowNotes(); ShowTaskbarClear(); }
 
     private void ShowNotes()
     {

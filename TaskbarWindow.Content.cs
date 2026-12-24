@@ -52,17 +52,8 @@ public sealed partial class TaskbarWindow
 
         bool full = Full, isGlass = look == TaskbarLook.Glass && !full;
         var background = _settings.TaskbarBackground;
-        byte alpha = (byte)Math.Round(255 * (1 - _settings.Transparency));
-        Brush fill = full
-            ? background switch
-            {
-                TaskbarBackground.Opaque => new SolidColorBrush(Tint(0xFF, 0x0E0E10)),
-                TaskbarBackground.Translucent => new SolidColorBrush(Tint(Windows10.Here ? (byte)0xD0 : (byte)0x66, 0x0A0E12)),
-                _ => Brushes.Transparent,
-            }
-            : isGlass ? new LinearGradientBrush(Tint(Windows10.Here ? (byte)0xC4 : (byte)0x5C, 0x101820), Tint(Windows10.Here ? (byte)0xD6 : (byte)0x7A, 0x060C10), 90) : new SolidColorBrush(Tint(alpha, 0));
+        var fill = Fill();
         Brush edge = isGlass ? new LinearGradientBrush(Tint(0x78, 0xFFFFFF), Tint(0x28, 0xFFFFFF), 90) : new SolidColorBrush(Tint(full ? (byte)0x30 : (byte)0x50, 0xFFFFFF));
-        if (fill.CanFreeze) fill.Freeze();
         edge.Freeze();
         // The strip with nothing behind it has no line: it would float on its own over the wallpaper.
         var outline = _settings.Outline && !(full && background == TaskbarBackground.Transparent) ? new Pen(edge, _settings.OutlineWidth) : null;
@@ -159,6 +150,37 @@ public sealed partial class TaskbarWindow
             _bar.Children.Add(segment);
             return segment;
         }
+    }
+
+    /// <summary>What the bar is painted with. Icons and words are never see-through.</summary>
+    private Brush Fill()
+    {
+        double clear = SeeThrough(_settings);
+        Brush fill = Full
+            ? _settings.TaskbarBackground switch
+            {
+                TaskbarBackground.Opaque => new SolidColorBrush(Tint(0xFF, 0x0E0E10)),
+                TaskbarBackground.Translucent => new SolidColorBrush(Tint(Alpha(clear), 0x0A0E12)),
+                _ => Brushes.Transparent,
+            }
+            : _settings.TaskbarLook == TaskbarLook.Glass ? new LinearGradientBrush(Tint(Alpha(clear * 1.1), 0x101820), Tint(Alpha(clear * 0.9), 0x060C10), 90) // A little lighter at the top.
+            : new SolidColorBrush(Tint(Alpha(clear), 0));
+        if (fill.CanFreeze) fill.Freeze();
+        return fill;
+
+        static byte Alpha(double clear) => (byte)Math.Round(255 * (1 - Math.Clamp(clear, 0, 1)));
+    }
+
+    /// <summary>How much shows through the bar: what was chosen, or else what this look has by itself.</summary>
+    internal static double SeeThrough(Settings settings) => settings.TaskbarTransparency
+        ?? (settings.TaskbarFull ? settings.TaskbarBackground switch { TaskbarBackground.Opaque => 0, TaskbarBackground.Translucent => Windows10.Here ? 0.18 : 0.6, _ => 1 }
+            : settings.TaskbarLook == TaskbarLook.Glass ? Windows10.Here ? 0.2 : 0.58
+            : settings.Transparency);
+
+    private void Repaint()
+    {
+        var fill = Fill();
+        foreach (var segment in _bar.Children.OfType<Segment>()) segment.Paint(fill);
     }
 
     private static Color Tint(byte alpha, int rgb) => Color.FromArgb(alpha, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);

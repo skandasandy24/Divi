@@ -18,7 +18,7 @@ internal static class DebugShots
     public static bool Run(Application app, string[] args)
     {
         if (args is ["--example-window", _, ..]) { DebugWindows.Example(app, args[2..]); return true; }
-        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--taskbar-close" or "--taskbar-notch" or "--lyrics-screen" or "--covers" or "--system" or "--settings" or "--trio" or "--windows-art" or "--windows-live" or "--windows-seam" or "--windows-bar" or "--pins" or "--windows10") and var task, var folder, ..]) return false;
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--taskbar-close" or "--taskbar-notch" or "--lyrics-screen" or "--covers" or "--system" or "--settings" or "--trio" or "--windows-art" or "--windows-live" or "--windows-seam" or "--windows-bar" or "--pins" or "--windows10" or "--taskbar-clear") and var task, var folder, ..]) return false;
         Directory.CreateDirectory(folder);
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -30,7 +30,7 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--pins" ? DebugPins.Run(app, folder) : task == "--windows10" ? DebugPins.Ten(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--windows-bar" ? DebugWindows.Bar(app, folder) : task == "--windows-seam" ? DebugWindows.Seam(app, folder) : task == "--windows-art" ? DebugWindows.Art(app, folder) : task == "--windows-live" ? DebugWindows.Live(app, folder) : task == "--trio" ? TrioTest(app, folder) : task == "--settings" ? SettingsPages(app, folder) : task == "--system" ? SystemTest(app, folder) : task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-notch" ? DebugTaskbar.Notch(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-close" ? DebugTaskbar.Closing(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--covers" ? CoversTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--taskbar-clear" ? DebugTaskbar.Clear(app, folder, Cover()) : task == "--pins" ? DebugPins.Run(app, folder) : task == "--windows10" ? DebugPins.Ten(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--windows-bar" ? DebugWindows.Bar(app, folder) : task == "--windows-seam" ? DebugWindows.Seam(app, folder) : task == "--windows-art" ? DebugWindows.Art(app, folder) : task == "--windows-live" ? DebugWindows.Live(app, folder) : task == "--trio" ? TrioTest(app, folder) : task == "--settings" ? SettingsPages(app, folder) : task == "--system" ? SystemTest(app, folder) : task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-notch" ? DebugTaskbar.Notch(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-close" ? DebugTaskbar.Closing(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--covers" ? CoversTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
     }
 
     /// <summary>The Trio design: every dot, sizes, opening frame by frame, clicks, and old settings files.</summary>
@@ -211,6 +211,25 @@ internal static class DebugShots
             choice.IsChecked = true;
             log.Add($"{(Equals(read(), want) ? "ok" : "WRONG")}: choice {want}");
         }
+        // The taskbar's transparency: shown as it is, chosen by hand, and gone when there is nothing to choose.
+        settings.TaskbarTransparency = null;
+        settings.TaskbarFull = false;
+        settings.TaskbarLook = TaskbarLook.Glass;
+        void Clear(string what, bool good) => log.Add($"{(good ? "ok" : "WRONG")}: taskbar transparency {what}");
+        Clear("stands at the look's own and chooses nothing by itself", Math.Abs(window.TaskbarClearSlider.Value - TaskbarWindow.SeeThrough(settings)) < 0.001 && settings.TaskbarTransparency is null);
+        double island2 = settings.Transparency;
+        window.TaskbarClearSlider.Value = 0.35;
+        Clear("is set by the slider, not the island's", settings.TaskbarTransparency == 0.35 && settings.Transparency == island2 && window.TaskbarClearText.Text.StartsWith("35"));
+        settings.TaskbarFull = true;
+        settings.TaskbarBackground = TaskbarBackground.Opaque;
+        Clear("goes away for opaque", window.TaskbarClearCard.Visibility == Visibility.Collapsed);
+        settings.TaskbarBackground = TaskbarBackground.Translucent;
+        Clear("comes back for translucent", window.TaskbarClearCard.Visibility == Visibility.Visible);
+        settings.TaskbarFull = false;
+        window.GoTo("Appearance", "Taskbar");
+        window.TaskbarClearCard.BringIntoView();
+        await Shot(window, folder, "taskbar-transparency", 500);
+
         window.Designs.SelectedIndex = 2;
         string looks = "";
         for (int i = 0; i < 4; i++) { window.Looks.SelectedIndex = i; looks += $"{settings.TaskbarLook}: {window.LookNote.Text[..5]}; "; }
