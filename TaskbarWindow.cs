@@ -306,8 +306,10 @@ public sealed partial class TaskbarWindow : Window
         if (Environment.TickCount64 - _batteryReadAt > 30_000) ShowBattery();
         RealTaskbar.KeepHidden();
         _full = AppWatch.Find(_full, false);
+        var front = Native.GetForegroundWindow();
+        if (front != IntPtr.Zero && !IsPanel(front) && !AppWatch.IsShell(front) && !AppWatch.OwnedByDivi(front)) _lastApp = front;
         // Start, Search and the other Windows panels bring the bar up over a fullscreen app or game, like Windows' own taskbar.
-        bool windowsOpen = _full is not null && IsPanel(Native.GetForegroundWindow());
+        bool windowsOpen = _full is not null && IsPanel(front);
         if (windowsOpen && !_overFull) Native.PutOnTop(_handle);
         _overFull = windowsOpen;
         SlideTo((_full is null || windowsOpen) && !LyricsScreen.InFront && Wanted() ? 0 : 1);
@@ -452,6 +454,44 @@ public sealed partial class TaskbarWindow : Window
     }
 
     // The panels of Windows. Windows 10 has others than Windows 11, and other keys for them.
+    private async void OpenSearch()
+    {
+        if (_searching) return;
+        _searching = true;
+        bool close = _searchWasOpen;
+        _searchWasOpen = false;
+        try
+        {
+            if (close) { await Task.Run(() => WindowsSearch.Close(_lastApp)); return; }
+            if (Windows10.Here || !await Task.Run(() => WindowsSearch.Press(_handle))) Keys(WinKey, S);
+        }
+        finally { _searching = false; }
+    }
+
+    /// <summary>
+    /// Windows closes Search the moment the mouse goes down outside it, so a click can't ask any more whether it was open.
+    /// While the mouse is on the button, Divi keeps an eye on it instead: a second click then closes Search and doesn't open it anew.
+    /// </summary>
+    private async void WatchSearch(Button button)
+    {
+        if (_watchingSearch || _demo || Windows10.Here) return;
+        _watchingSearch = true;
+        try
+        {
+            while (button.IsMouseOver && !_closing)
+            {
+                if (await Task.Run(WindowsSearch.IsOpen)) _searchSeenAt = Environment.TickCount64;
+                await Task.Delay(100);
+            }
+        }
+        finally { _watchingSearch = false; }
+    }
+
+    private bool _searching, _searchWasOpen, _watchingSearch;
+    private long _searchSeenAt = -1000;
+    /// <summary>The app last used, whatever panel is in front of it now.</summary>
+    private IntPtr _lastApp;
+
     private static void OpenNotifications() { if (Windows10.Here) Keys(WinKey, A); else Keys(WinKey, N); }
     private static void OpenCalendar() { if (Windows10.Here) Keys(WinKey, Alt, D); else Keys(WinKey, N); }
     private static void OpenNetwork() { if (Windows10.Here) QuickControls.Open("ms-availablenetworks:"); else Keys(WinKey, A); }
@@ -562,7 +602,7 @@ public sealed partial class TaskbarWindow : Window
     /// <summary>What a click on the cover does: the island's music page.</summary>
     internal Action? OpenMusic { get; set; }
 
-    private const byte WinKey = 0x5B, B = 0x42, Escape = 0x1B, Alt = 0x12;
+    private const byte WinKey = 0x5B, B = 0x42, S = 0x53, Escape = 0x1B, Alt = 0x12;
 
     private static void Keys(params byte[] keys)
     {

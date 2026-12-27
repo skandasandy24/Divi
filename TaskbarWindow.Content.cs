@@ -61,7 +61,7 @@ public sealed partial class TaskbarWindow
         outline?.Freeze();
 
         _apps = Row();
-        var apps = Row(Press(new Icon("squares-four", 33), 50, "Start", () => Keys(WinKey)), _apps);
+        var apps = Row(Press(new Icon("squares-four", 33), 50, "Start", () => Keys(WinKey)), SearchButton(), _apps);
         var music = new Smooth { Child = _music = Music(look) };
         _network = new Icon("wifi-high", 20);
         _sound = new Icon("speaker-high", 20);
@@ -208,6 +208,14 @@ public sealed partial class TaskbarWindow
         AutomationProperties.SetName(button, name);
         ToolTipService.SetPlacement(button, PlacementMode.Top);
         button.Click += (_, _) => click();
+        return button;
+    }
+
+    private Button SearchButton()
+    {
+        var button = Press(new Icon("magnifying-glass", 27), 46, "Search", OpenSearch);
+        button.MouseEnter += (_, _) => WatchSearch(button);
+        button.PreviewMouseLeftButtonDown += (_, _) => _searchWasOpen = Environment.TickCount64 - _searchSeenAt < 300;
         return button;
     }
 

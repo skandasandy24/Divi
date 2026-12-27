@@ -408,6 +408,99 @@ internal static class DebugTaskbar
         Environment.Exit(0);
     }
 
+    /// <summary>The Start and Search buttons with the real mouse, in every look: what opens, and that a second click closes it. Part "row" or "looks" does half of it.</summary>
+    public static async Task Search(Application app, string folder, string? part)
+    {
+        var log = new List<string>();
+        int wrong = 0;
+        void Check(bool good, string text) { if (!good) wrong++; log.Add($"{(good ? "ok   " : "WRONG")} {text}"); File.WriteAllLines(Path.Combine(folder, "search.txt"), log); }
+        var settings = new Settings();
+        var island = new MainWindow(settings) { IsDemo = true };
+        app.MainWindow = island;
+        var bar = new TaskbarWindow(settings, island.Media, island.Audio, () => { });
+        Native.GetCursorPos(out var home);
+        try
+        {
+            bar.Show();
+            await Task.Delay(2500);
+            // Only the bar, for a check from outside.
+            if (part == "hold")
+            {
+                await Task.Delay(42000);
+                return;
+            }
+            // One click after the other without closing anything by hand: each must do its own thing, soon, and not by Win+S.
+            const string isStart = "Start On, Search Off", isSearch = "Start Off, Search On", nothing = "Start Off, Search Off";
+            (string Click, string Then)[] row = [("Search", isSearch), ("Search", nothing), ("Search", isSearch), ("Search", nothing), ("Search", isSearch),
+                ("Start", isStart), ("Search", isSearch), ("Start", isStart), ("Search", isSearch), ("Start", isStart), ("Search", isSearch), ("Start", isStart), ("Start", nothing), ("Search", isSearch), ("Search", nothing)];
+            foreach (var (click, then) in part == "looks" ? [] : row)
+            {
+                var button = Find<ButtonBase>(bar, b => System.Windows.Automation.AutomationProperties.GetName(b) == click)!;
+                await Press(button, right: false);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                string now = "";
+                while (clock.ElapsedMilliseconds < 3000 && (now = await Task.Run(WindowsSearch.Now)) != then) await Task.Delay(30);
+                long took = clock.ElapsedMilliseconds;
+                await Task.Delay(700);
+                string after = await Task.Run(WindowsSearch.Now);
+                Check(now == then && after == then && took < 900 && (then != isSearch || WindowsSearch.How.StartsWith("press"))
+                    && (then != nothing || AppWatch.ClassOf(Native.GetForegroundWindow()) != "Windows.UI.Core.CoreWindow"),
+                    $"row, {click}: {now} after {took} ms, then {after}{(click == "Search" ? ", " + WindowsSearch.How : "")}, front {AppWatch.ClassOf(Native.GetForegroundWindow())}");
+            }
+
+            foreach (var look in part == "row" ? [] : Enum.GetValues<TaskbarLook>())
+            {
+                settings.TaskbarLook = look;
+                await Task.Delay(1000);
+                foreach (string name in (string[])(look == 0 ? ["Search", "Start", "Search"] : ["Search", "Start"]))
+                {
+                    var button = Find<ButtonBase>(bar, b => System.Windows.Automation.AutomationProperties.GetName(b) == name)!;
+                    if (name == "Search") { await Hover(button); Around(bar, button, Path.Combine(folder, $"{look}-hover.png")); }
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    await Press(button, right: false);
+                    string wanted = name == "Search" ? "Start Off, Search On" : "Start On, Search Off", now = "";
+                    while (clock.ElapsedMilliseconds < 3500 && (now = await Task.Run(WindowsSearch.Now)) != wanted) await Task.Delay(40);
+                    Check(now == wanted, $"{look}, {name}: {now}, after {clock.ElapsedMilliseconds - 420} ms");
+                    await Task.Delay(1200);
+                    string front = AppWatch.ClassOf(Native.GetForegroundWindow());
+                    Check(front == "Windows.UI.Core.CoreWindow" && !RealTaskbar.Visible, $"{look}, {name}: in front {front}, Windows taskbar {RealTaskbar.Visible}, {bar.StateNow}");
+                    var size = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+                    using (var picture = new System.Drawing.Bitmap(size.Width, size.Height))
+                    {
+                        using (var g = System.Drawing.Graphics.FromImage(picture)) g.CopyFromScreen(0, 0, 0, 0, picture.Size);
+                        picture.Save(Path.Combine(folder, $"{look}-{name}.png"));
+                    }
+                    await Press(button, right: false);
+                    await Task.Delay(1200);
+                    now = await Task.Run(WindowsSearch.Now);
+                    Check(now == "Start Off, Search Off", $"{look}, {name}, second click: {now}");
+                    if (now != "Start Off, Search Off") { Keys(0x1B); await Task.Delay(900); }
+                    if (name != "Search" || look != 0) continue;
+                    // Closed with Esc while the mouse stays on the button: the next click opens it again.
+                    await Press(button, right: false);
+                    await Task.Delay(1200);
+                    Keys(0x1B);
+                    await Task.Delay(900);
+                    string closed = await Task.Run(WindowsSearch.Now);
+                    await Press(button, right: false);
+                    await Task.Delay(1200);
+                    now = await Task.Run(WindowsSearch.Now);
+                    Check(closed == "Start Off, Search Off" && now == "Start Off, Search On", $"{look}, Esc: {closed}, then a click: {now}");
+                    Keys(0x1B);
+                    await Task.Delay(900);
+                }
+            }
+        }
+        catch (Exception e) { Check(false, e.ToString()); }
+        SetCursorPos(home.X, home.Y);
+        bar.Close();
+        await Task.Delay(1500);
+        Check(RealTaskbar.Visible && !RealTaskbar.Changed, "Windows taskbar back");
+        log.Add($"{wrong} wrong");
+        File.WriteAllLines(Path.Combine(folder, "search.txt"), log);
+        Environment.Exit(0);
+    }
+
     /// <summary>Only the hidden icons, three times: where Windows' little window is seen while it opens.</summary>
     public static async Task Caret(Application app, string folder)
     {

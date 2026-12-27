@@ -91,6 +91,7 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 - Full width from edge to edge: opaque, translucent or transparent
 - One transparency slider from solid black to glass in the colour of your wallpaper. A switch keeps it the same as the island's
 - Battery in five styles, and switches for the media player, time and date
+- The first button opens the Windows Start menu, the magnifying glass next to it Windows Search
 - The arrow opens the hidden icons of other programs; Wi-Fi, sound, battery, clock and bell open the Windows panels
 - Point at an open app to see its windows side by side, live. Click one to go to it, or close it with its X
 - Click the song cover to open the music page, or switch the island off and use only the taskbar

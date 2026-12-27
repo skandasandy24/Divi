@@ -31,6 +31,10 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.5", "27 Dec 2026",
+        [
+            "Search button on the taskbar: the magnifying glass next to Start opens Windows Search",
+        ]),
         new("0.16.4", "27 Dec 2026",
         [
             "Transparency slider of the taskbar: from solid black to glass in the colour of your wallpaper",
