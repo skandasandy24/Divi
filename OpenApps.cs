@@ -224,14 +224,33 @@ public static partial class OpenApps
         return null;
     }
 
+    /// <summary>The large picture, or a smaller one if Windows only has that and would put a frame around it.</summary>
     private static BitmapSource? LoadPicture(string of)
+    {
+        BitmapSource? first = null;
+        foreach (int side in (int[])[96, 48, 32])
+        {
+            if (LoadPicture(of, side) is not { } picture) return first;
+            if (!AppPictures.Framed(picture)) return AppPictures.Filled(picture);
+            first ??= picture;
+        }
+        return first;
+    }
+
+#if DEBUG
+    /// <summary>As Windows gives it, for tests.</summary>
+    internal static BitmapSource? RawPicture(string of) => LoadPicture(of, 96);
+    internal static BitmapSource? PictureNow(string of) => LoadPicture(of);
+#endif
+
+    private static BitmapSource? LoadPicture(string of, int side)
     {
         IntPtr handle = IntPtr.Zero;
         try
         {
             var type = typeof(IPictures).GUID;
             SHCreateItemFromParsingName(of, IntPtr.Zero, ref type, out object item);
-            if (((IPictures)item).GetImage(new() { Width = 96, Height = 96 }, 4, out handle) != 0) return null;
+            if (((IPictures)item).GetImage(new() { Width = side, Height = side }, 4, out handle) != 0) return null;
             int got = GetObject(handle, Marshal.SizeOf<Bits>(), out Bits bits);
             if (got == 0 || bits.Pixel != 32 || bits.Data == IntPtr.Zero) return null;
             var upsideDown = BitmapSource.Create(bits.Width, bits.Height, 96, 96, PixelFormats.Pbgra32, null, bits.Data, bits.Line * bits.Height, bits.Line);

@@ -350,6 +350,7 @@
                                     TickFrequency="0.05" IsSnapToTickEnabled="True" LargeChange="0.1" SmallChange="0.05" IsMoveToPointEnabled="True" />
                         </StackPanel>
                     </Border>
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SameTransparency}" Content="Same transparency for island and taskbar" Tag="Moving one slider moves the other. Turned on here, the taskbar takes the island's." Margin="0,6,0,0" />
                     <TextBlock Style="{StaticResource Group}" Text="Outline and colour" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Outline}" Content="Thin outline" Tag="A fine line around the island" />
                     <Border Style="{StaticResource CardBox}" IsEnabled="{Binding Outline}">
@@ -398,9 +399,10 @@
                             </DockPanel>
                             <Slider x:Name="TaskbarClearSlider" AutomationProperties.Name="Taskbar transparency" Margin="0,4,0,0" ValueChanged="TaskbarClear_Changed"
                                     TickFrequency="0.05" IsSnapToTickEnabled="True" LargeChange="0.1" SmallChange="0.05" IsMoveToPointEnabled="True" />
-                            <TextBlock Style="{StaticResource Note}" Text="Only the background of the bar. Icons and text stay clear." />
+                            <TextBlock Style="{StaticResource Note}" Text="From solid black to glass in the colour of your wallpaper. It stops where text would get hard to read." />
                         </StackPanel>
                     </Border>
+                    <CheckBox x:Name="TaskbarSameSwitch" Style="{StaticResource Switch}" IsChecked="{Binding SameTransparency}" Content="Same transparency for island and taskbar" Tag="Moving one slider moves the other. Turned on here, the island takes the taskbar's." Margin="0,6,0,0" />
                     <TextBlock Style="{StaticResource Group}" Text="Apps and size" />
                     <Border Style="{StaticResource CardBox}" Margin="0,0,0,6">
                         <StackPanel>

@@ -147,7 +147,7 @@ public sealed partial class TaskbarWindow : Window
                 ReadApps();
                 ShowNetwork();
                 break;
-            case nameof(Settings.TaskbarTransparency) or nameof(Settings.Transparency): Repaint(); break;
+            case nameof(Settings.TaskbarTransparency): Repaint(); break;
             case nameof(Settings.Clock24) or nameof(Settings.TaskbarSeconds): ShowTime(); break;
             case nameof(Settings.TaskbarTime) or nameof(Settings.TaskbarDate): ShowTime(); ShowSong(); break;
             case nameof(Settings.TaskbarBattery) or nameof(Settings.TaskbarBatteryStyle): ShowBattery(); break;
@@ -548,7 +548,7 @@ public sealed partial class TaskbarWindow : Window
     internal IntPtr Overflow10 => _overflow10;
     internal void LookAround() => PutOverflowAway();
     internal bool GlassNow => _glass is not null;
-    internal Brush FillNow => Fill();
+    internal Brush FillNow => Fill(_settings);
     internal FrameworkElement CaretNow => _caret!;
 #endif
 

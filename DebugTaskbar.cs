@@ -126,15 +126,15 @@ internal static class DebugTaskbar
         bar.Show();
 
         // As it was before there was a slider.
-        Check($"Glass as before: {Alphas(bar.FillNow)}", Windows10.Here || Alphas(bar.FillNow) == "92-122");
+        Check($"Glass by itself: {Alphas(bar.FillNow)}", Windows10.Here || Alphas(bar.FillNow) == "115-140");
         settings.TaskbarLook = TaskbarLook.Notch;
         settings.Transparency = 0.3;
-        Check($"the others follow the island until it is used: {Alphas(bar.FillNow)}", Alphas(bar.FillNow) == "178");
+        Check($"the others do not follow the island: {Alphas(bar.FillNow)}", Alphas(bar.FillNow) == "255");
         settings.TaskbarFull = true;
-        Check($"translucent strip as before: {Alphas(bar.FillNow)}", Windows10.Here || Alphas(bar.FillNow) == "102");
+        Check($"translucent strip by itself: {Alphas(bar.FillNow)}", Windows10.Here || Alphas(bar.FillNow) == "128");
         settings.TaskbarFull = false;
 
-        foreach (double clear in (double[])[0, 0.45, 0.9])
+        foreach (double clear in (double[])[0, 0.125, 0.25, 0.375, 0.5])
         {
             settings.TaskbarTransparency = clear;
             foreach (var look in Enum.GetValues<TaskbarLook>())
@@ -144,12 +144,8 @@ internal static class DebugTaskbar
                 await Task.Delay(500);
                 Screen(Path.Combine(folder, $"{look}-{clear * 100:00}.png"), behind);
                 string alphas = Alphas(bar.FillNow);
-                Check($"{look} at {clear:P0}: {alphas}", (clear, look == TaskbarLook.Glass) switch
-                {
-                    (0, true) => alphas == "255-255", (0, false) => alphas == "255",
-                    (0.45, true) => alphas == "129-152", (0.45, false) => alphas == "140",
-                    (_, true) => alphas == "3-48", _ => alphas is "25" or "26",
-                });
+                double left = Math.Max(1, 255 * (1 - clear));
+                Check($"{look} at {clear:P0}: {alphas}", Math.Abs(alphas.Split('-').Average(int.Parse) - left) <= 1 && (look == TaskbarLook.Glass || !alphas.Contains('-')));
             }
             settings.TaskbarFull = true;
             settings.TaskbarBackground = TaskbarBackground.Translucent;
@@ -164,15 +160,15 @@ internal static class DebugTaskbar
             settings.TaskbarFull = false;
         }
         settings.TaskbarLook = TaskbarLook.Trio;
-        settings.TaskbarTransparency = 0.9;
+        settings.TaskbarTransparency = 0.5;
         await Task.Delay(300);
         settings.TaskbarTransparency = 0.1; // Without another look in between: repainted in place.
         await Task.Delay(300);
         Screen(Path.Combine(folder, "Trio-dragged-10.png"), behind);
 
         settings.TaskbarTransparency = 7;
-        Check("too much is cut", settings.TaskbarTransparency == Settings.MaxTaskbarTransparency);
-        Check("saved and read", Settings.Read(settings.Written()).TaskbarTransparency == Settings.MaxTaskbarTransparency && Settings.Read("{}").TaskbarTransparency is null);
+        Check("too much is cut", settings.TaskbarTransparency == Settings.MaxTransparency);
+        Check("saved and read", Settings.Read(settings.Written()).TaskbarTransparency == Settings.MaxTransparency && Settings.Read("{}").TaskbarTransparency is null);
         File.WriteAllLines(Path.Combine(folder, "log.txt"), log);
         Environment.Exit(0);
     }

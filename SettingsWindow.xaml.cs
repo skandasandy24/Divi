@@ -31,6 +31,12 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.4", "27 Dec 2026",
+        [
+            "Transparency slider of the taskbar: from solid black to glass in the colour of your wallpaper",
+            "The island and the taskbar have the same range of transparency, 0 to 50%, and a switch under Appearance moves both sliders together",
+            "Sharp, full size icons for apps that only come with a small one",
+        ]),
         new("0.16.3", "25 Dec 2026",
         [
             "Window previews: point at an open app on the Divi taskbar to see its windows side by side, click one to go to it or close it. The switch is under Behaviour, Taskbar.",
@@ -198,7 +204,7 @@ public partial class SettingsWindow : Window
         (PillSlider.Minimum, PillSlider.Maximum) = (Settings.MinPill, Settings.MaxPill);
         (TextSlider.Minimum, TextSlider.Maximum) = (Settings.MinText, Settings.MaxText);
         (ClearSlider.Minimum, ClearSlider.Maximum) = (0, Settings.MaxTransparency);
-        (TaskbarClearSlider.Minimum, TaskbarClearSlider.Maximum) = (0, Settings.MaxTaskbarTransparency);
+        (TaskbarClearSlider.Minimum, TaskbarClearSlider.Maximum) = (0, Settings.MaxTransparency);
         DataContext = settings; // After the limits, so they can't cut a saved value short.
 
         foreach (var design in Enum.GetValues<IslandDesign>()) Designs.Items.Add(DesignCard(design));
@@ -331,7 +337,7 @@ public partial class SettingsWindow : Window
     /// <summary>The slider stands at what the bar looks like now, also before anything was chosen. Opaque and Transparent speak for themselves.</summary>
     private void ShowTaskbarClear()
     {
-        TaskbarClearCard.Visibility = !_settings.TaskbarFull || _settings.TaskbarBackground == TaskbarBackground.Translucent ? Visibility.Visible : Visibility.Collapsed;
+        TaskbarSameSwitch.Visibility = TaskbarClearCard.Visibility = !_settings.TaskbarFull || _settings.TaskbarBackground == TaskbarBackground.Translucent ? Visibility.Visible : Visibility.Collapsed;
         double clear = TaskbarWindow.SeeThrough(_settings);
         TaskbarClearText.Text = clear.ToString("P0");
         _showingClear = true;
@@ -410,7 +416,17 @@ public partial class SettingsWindow : Window
         _settings.WhatsApp = on;
     }
 
-    private void OnSetting(object? sender, System.ComponentModel.PropertyChangedEventArgs e) { ShowNotes(); ShowTaskbarClear(); }
+    private void OnSetting(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(Settings.SameTransparency) && _settings.SameTransparency)
+        {
+            // The page it was turned on from gives its value to the other.
+            if (_tab == "Taskbar") _settings.Transparency = TaskbarWindow.SeeThrough(_settings);
+            else _settings.TaskbarTransparency = _settings.Transparency;
+        }
+        ShowNotes();
+        ShowTaskbarClear();
+    }
 
     private void ShowNotes()
     {

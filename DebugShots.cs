@@ -18,7 +18,7 @@ internal static class DebugShots
     public static bool Run(Application app, string[] args)
     {
         if (args is ["--example-window", _, ..]) { DebugWindows.Example(app, args[2..]); return true; }
-        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--taskbar-close" or "--taskbar-notch" or "--lyrics-screen" or "--covers" or "--system" or "--settings" or "--trio" or "--windows-art" or "--windows-live" or "--windows-seam" or "--windows-bar" or "--pins" or "--windows10" or "--taskbar-clear" or "--arrow" or "--previews") and var task, var folder, ..]) return false;
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--icons" or "--taskbar-close" or "--taskbar-notch" or "--lyrics-screen" or "--covers" or "--system" or "--settings" or "--trio" or "--windows-art" or "--windows-live" or "--windows-seam" or "--windows-bar" or "--pins" or "--windows10" or "--taskbar-clear" or "--arrow" or "--previews") and var task, var folder, ..]) return false;
         Directory.CreateDirectory(folder);
         app.DispatcherUnhandledException += (_, e) =>
         {
@@ -30,7 +30,7 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--arrow" ? DebugPreviews.Arrow(app, folder) : task == "--previews" ? DebugPreviews.Show(app, folder) : task == "--taskbar-clear" ? DebugTaskbar.Clear(app, folder, Cover()) : task == "--pins" ? DebugPins.Run(app, folder) : task == "--windows10" ? DebugPins.Ten(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--windows-bar" ? DebugWindows.Bar(app, folder) : task == "--windows-seam" ? DebugWindows.Seam(app, folder) : task == "--windows-art" ? DebugWindows.Art(app, folder) : task == "--windows-live" ? DebugWindows.Live(app, folder) : task == "--trio" ? TrioTest(app, folder) : task == "--settings" ? SettingsPages(app, folder) : task == "--system" ? SystemTest(app, folder) : task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-notch" ? DebugTaskbar.Notch(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-close" ? DebugTaskbar.Closing(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--covers" ? CoversTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--icons" ? DebugIcons.Run(folder) : task == "--arrow" ? DebugPreviews.Arrow(app, folder) : task == "--previews" ? DebugPreviews.Show(app, folder) : task == "--taskbar-clear" ? DebugTaskbar.Clear(app, folder, Cover()) : task == "--pins" ? DebugPins.Run(app, folder) : task == "--windows10" ? DebugPins.Ten(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--windows-bar" ? DebugWindows.Bar(app, folder) : task == "--windows-seam" ? DebugWindows.Seam(app, folder) : task == "--windows-art" ? DebugWindows.Art(app, folder) : task == "--windows-live" ? DebugWindows.Live(app, folder) : task == "--trio" ? TrioTest(app, folder) : task == "--settings" ? SettingsPages(app, folder) : task == "--system" ? SystemTest(app, folder) : task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-notch" ? DebugTaskbar.Notch(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-close" ? DebugTaskbar.Closing(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--covers" ? CoversTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
     }
 
     /// <summary>The Trio design: every dot, sizes, opening frame by frame, clicks, and old settings files.</summary>
@@ -97,6 +97,25 @@ internal static class DebugShots
             Check($"size {pill}: dots inside the window", spot.Left > 0 && spot.Right < island.Stage.Width);
         }
         (settings.PillSize, settings.TextSize) = (1, 1);
+        var white = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true, Background = Brushes.White, Left = island.Left, Top = island.Top, Width = island.Width, Height = island.Height };
+        white.Show();
+        island.Topmost = false; island.Topmost = true;
+        foreach (double clear in new[] { 0, 0.25, 0.5 })
+        {
+            settings.Transparency = clear;
+            foreach (bool open in new[] { false, true })
+            {
+                island.SetOpen(open);
+                await Task.Delay(700);
+                var dpi = VisualTreeHelper.GetDpi(island);
+                using var picture = new System.Drawing.Bitmap((int)(island.Width * dpi.DpiScaleX), (int)(island.Height * dpi.DpiScaleY));
+                using (var g = System.Drawing.Graphics.FromImage(picture)) g.CopyFromScreen((int)(island.Left * dpi.DpiScaleX), (int)(island.Top * dpi.DpiScaleY), 0, 0, picture.Size);
+                picture.Save(Path.Combine(folder, $"4-white-{clear * 100:000}-{(open ? "open" : "small")}.png"));
+            }
+            island.SetOpen(false);
+            await Task.Delay(600);
+        }
+        white.Close();
         settings.Transparency = 0.5;
         await Shot(island, folder, "4-transparent");
 
@@ -186,6 +205,7 @@ internal static class DebugShots
         await Task.Delay(100);
         log.Add($"{(settings.Taskbar && !on.IsVisible ? "ok" : "WRONG")}: Turn on switches the taskbar on and goes away");
 
+        settings.TaskbarTransparency = settings.Transparency; // Equal, so the switch that joins them changes nothing else.
         // Everything bound to a setting changes that setting, and only that one.
         var all = typeof(Settings).GetProperties();
         int tried = 0;
@@ -220,6 +240,29 @@ internal static class DebugShots
         double island2 = settings.Transparency;
         window.TaskbarClearSlider.Value = 0.35;
         Clear("is set by the slider, not the island's", settings.TaskbarTransparency == 0.35 && settings.Transparency == island2 && window.TaskbarClearText.Text.StartsWith("35"));
+        Clear("both sliders go from 0 to 50%", (window.ClearSlider.Minimum, window.ClearSlider.Maximum, window.TaskbarClearSlider.Minimum, window.TaskbarClearSlider.Maximum) == (0, 0.5, 0, 0.5));
+        window.GoTo("Appearance", "Dynamic Island");
+        window.ClearSlider.Value = 0.4;
+        Clear("stays when the island's moves", settings is { Transparency: 0.4, TaskbarTransparency: 0.35 });
+        settings.SameTransparency = true;
+        Clear("takes the island's when joined there", settings is { Transparency: 0.4, TaskbarTransparency: 0.4 } && window.TaskbarClearSlider.Value == 0.4);
+        window.ClearSlider.BringIntoView();
+        await Shot(window, folder, "island-transparency", 500);
+        window.ClearSlider.Value = 0.5;
+        Clear("follows the island's slider", settings.TaskbarTransparency == 0.5 && window.TaskbarClearText.Text.StartsWith("50"));
+        window.TaskbarClearSlider.Value = 0.25;
+        Clear("moves the island's", settings.Transparency == 0.25 && window.ClearSlider.Value == 0.25);
+        var joined = Settings.Read(settings.Written());
+        Clear("is still joined after a restart", joined is { SameTransparency: true, Transparency: 0.25, TaskbarTransparency: 0.25 });
+        settings.SameTransparency = false;
+        window.TaskbarClearSlider.Value = 0.45;
+        Clear("goes its own way when parted", settings is { Transparency: 0.25, TaskbarTransparency: 0.45 });
+        window.GoTo("Appearance", "Taskbar");
+        settings.SameTransparency = true;
+        Clear("gives the island its own when joined on its page", settings is { Transparency: 0.45, TaskbarTransparency: 0.45 });
+        settings.SameTransparency = false;
+        Clear("of an older Divi keeps what it looked like", Settings.Read("{\"Transparency\":0.5,\"TaskbarLook\":\"Notch\",\"TaskbarTransparency\":null}").TaskbarTransparency == 0.5
+            && Settings.Read("{\"Transparency\":0.5,\"SameTransparency\":false,\"TaskbarLook\":\"Notch\",\"TaskbarTransparency\":null}").TaskbarTransparency is null);
         settings.TaskbarFull = true;
         settings.TaskbarBackground = TaskbarBackground.Opaque;
         Clear("goes away for opaque", window.TaskbarClearCard.Visibility == Visibility.Collapsed);

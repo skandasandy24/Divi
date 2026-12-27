@@ -22,7 +22,8 @@ public sealed class Settings : INotifyPropertyChanged
 {
     public const double MinPill = 0.9, MaxPill = 1.25;
     public const double MinText = 0.9, MaxText = 1.2;
-    public const double MaxTransparency = 0.5, MaxTaskbarTransparency = 0.9;
+    /// <summary>For the island and the taskbar alike: as far as white words can be read without a shadow, whatever is behind them.</summary>
+    public const double MaxTransparency = 0.5;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -55,7 +56,17 @@ public sealed class Settings : INotifyPropertyChanged
     public IslandDesign Design { get; set => Set(ref field, Enum.IsDefined(value) ? value : default); }
     public double PillSize { get; set => Set(ref field, Math.Clamp(value, MinPill, MaxPill)); } = 1;
     public double TextSize { get; set => Set(ref field, Math.Clamp(value, MinText, MaxText)); } = 1;
-    public double Transparency { get; set => Set(ref field, Math.Clamp(value, 0, MaxTransparency)); }
+    public double Transparency
+    {
+        get;
+        set
+        {
+            Set(ref field, Math.Clamp(value, 0, MaxTransparency));
+            if (SameTransparency && TaskbarTransparency != field) TaskbarTransparency = field;
+        }
+    }
+    /// <summary>The island and the taskbar move together: setting one sets the other. Whoever turns this on makes them equal first.</summary>
+    public bool SameTransparency { get; set => Set(ref field, value); }
     public bool Outline { get; set => Set(ref field, value); } = true;
     public double OutlineWidth { get; set => Set(ref field, Math.Clamp(value, 0.5, 2)); } = 1;
     public bool OutlineFromAlbum { get; set => Set(ref field, value); }
@@ -135,7 +146,15 @@ public sealed class Settings : INotifyPropertyChanged
     public bool TaskbarBattery { get; set => Set(ref field, value); } = true;
     public BatteryStyle TaskbarBatteryStyle { get; set => Set(ref field, Enum.IsDefined(value) ? value : BatteryStyle.Outside); } = BatteryStyle.Outside;
     /// <summary>How much shows through the bar. Null until it is chosen: every look then has its own, see TaskbarWindow.SeeThrough.</summary>
-    public double? TaskbarTransparency { get; set => Set(ref field, value is { } v ? Math.Clamp(v, 0, MaxTaskbarTransparency) : null); }
+    public double? TaskbarTransparency
+    {
+        get;
+        set
+        {
+            Set(ref field, value is { } v ? Math.Clamp(v, 0, MaxTransparency) : null);
+            if (SameTransparency && field is { } now && Transparency != now) Transparency = now;
+        }
+    }
     /// <summary>What the full-width strip is made of.</summary>
     public TaskbarBackground TaskbarBackground { get; set => Set(ref field, Enum.IsDefined(value) ? value : TaskbarBackground.Translucent); } = TaskbarBackground.Translucent;
 
@@ -157,7 +176,14 @@ public sealed class Settings : INotifyPropertyChanged
     /// <summary>Say something when a game or fullscreen app opens, and after a game.</summary>
     public bool Greetings { get; set => Set(ref field, value); } = true;
 
-    internal static Settings Read(string json) => JsonSerializer.Deserialize<Settings>(json, Json) ?? new();
+    internal static Settings Read(string json)
+    {
+        var read = JsonSerializer.Deserialize<Settings>(json, Json) ?? new();
+        // Before 0.16.4 most looks of the bar followed the island until they had their own. They keep what they had.
+        if (!json.Contains($"\"{nameof(SameTransparency)}\"") && read is { TaskbarTransparency: null, TaskbarFull: false, Transparency: > 0 } && read.TaskbarLook != TaskbarLook.Glass)
+            read.TaskbarTransparency = read.Transparency;
+        return read;
+    }
     internal string Written() => JsonSerializer.Serialize(this, Json);
 
     public static Settings Load()
