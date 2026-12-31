@@ -161,6 +161,13 @@ internal static class DebugBoxes
             var ours = new System.Windows.Interop.WindowInteropHelper(stage).Handle;
             Native.SetForegroundWindow(ours);
             await Task.Delay(500);
+            if (Native.GetForegroundWindow() != ours)
+            {
+                // Windows doesn't always let a program come forward by itself. A click does.
+                stage.Topmost = true; SetCursorPos(700, 400); await Task.Delay(150);
+                if (Native.RootAt(700, 400) == ours) DebugTaskbar.Click();
+                await Task.Delay(300); stage.Topmost = false; await Task.Delay(200);
+            }
             Check(Native.GetForegroundWindow() == ours, "example app in front");
             var boxes = bar.Boxes!;
 
@@ -199,6 +206,41 @@ internal static class DebugBoxes
             await Opens(BoxKind.Search, "Windows+S", () => Keys(0x5B, 0x53));
             await Opens(BoxKind.Quick, "Windows+A", () => Keys(0x5B, 0x41));
             await Opens(BoxKind.News, "Windows+N", () => Keys(0x5B, 0x4E));
+            }
+            if (part == "tray") await DebugTray.Menus(app, folder, bar, settings, ours, Check, Note, Shut);
+            if (part == "own") await DebugTray.Own(bar, Check, Note);
+            if (part == "own2") foreach (string only in new[] { "Spotify", "WhatsApp", "Spotify", "NVIDIA" }) { TaskbarWindow.HideAtOnce = only != "NVIDIA"; await DebugTray.Own(bar, Check, Note, only); }
+            if (part == "off")
+            {
+                await Opens(BoxKind.Search, "Windows+Q", () => Keys(0x5B, 0x51));
+                await Opens(BoxKind.Hidden, "Windows+B", () => Keys(0x5B, 0x42));
+                await Opens(BoxKind.Start, "Ctrl+Esc", () => Keys(0x11, 0x1B));
+                async Task Theirs(string when)
+                {
+                    foreach (var (name, keys) in new (string, byte[])[] { ("Windows key", [0x5B]), ("Ctrl+Esc", [0x11, 0x1B]), ("Windows+S", [0x5B, 0x53]), ("Windows+Q", [0x5B, 0x51]), ("Windows+A", [0x5B, 0x41]), ("Windows+N", [0x5B, 0x4E]) })
+                    {
+                        await Keys(keys);
+                        await Until(() => WindowsPanel() || Count() > 0, 2500);
+                        await Task.Delay(150);
+                        Check(Count() == 0 && WindowsPanel(), $"{when}, {name}: Windows' own, {Count()} of Divi's, in front {AppWatch.ClassOf(Native.GetForegroundWindow()).Split(';')[0]}");
+                        await Keys(0x1B); await Task.Delay(400);
+                        if (Native.GetForegroundWindow() != ours) { Native.SetForegroundWindow(ours); await Task.Delay(250); }
+                    }
+                }
+                settings.DiviBoxes = false;
+                await Task.Delay(600);
+                await Theirs("Windows' boxes chosen");
+                settings.DiviBoxes = true;
+                await Task.Delay(600);
+                await Opens(BoxKind.Quick, "chosen again, Windows+A", () => Keys(0x5B, 0x41));
+                boxes.Toggle(BoxKind.Quick);
+                await Task.Delay(400);
+                bar.Close();
+                await Task.Delay(700);
+                Check(Count() == 0, "an open box goes with the taskbar");
+                Native.SetForegroundWindow(ours);
+                await Task.Delay(300);
+                await Theirs("Divi's taskbar off");
             }
             if (Part("buttons")) foreach (var (name, kind) in new[] { ("Start", BoxKind.Start), ("Search", BoxKind.Search), ("Hidden icons", BoxKind.Hidden), ("Battery", BoxKind.Quick), ("Network", BoxKind.Quick), ("Sound", BoxKind.Quick), ("Notifications", BoxKind.News), ("Calendar", BoxKind.News) })
             {
@@ -367,7 +409,7 @@ internal static class DebugBoxes
         }
         catch (Exception e) { Check(false, e.ToString()); }
         Note($"{wrong} wrong");
-        bar.Close();
+        if (part != "off") bar.Close();
         SetCursorPos(home.X, home.Y);
         await Task.Delay(300);
         Environment.Exit(wrong == 0 ? 0 : 1);

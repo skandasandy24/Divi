@@ -658,6 +658,13 @@ public sealed partial class TaskbarWindow
         }
         else Item(menu, "Pin to the bar", () => _settings.TaskbarPins = [.. pins, OpenApps.PinFor(app)]);
         if (app.Windows.Count > 0) Item(menu, app.Windows.Count == 1 ? "Close" : "Close all windows", () => OpenApps.Close(app));
+        if (OpenApps.CanEnd(app)) Item(menu, "End task", async () =>
+        {
+            if (await OpenApps.End(app) || _closing) return;
+            var told = NewMenu();
+            told.Items.Add(new MenuItem { Header = new TextBlock { Text = $"Windows doesn't let Divi end {app.Name}" }, IsEnabled = false });
+            Open(told);
+        });
         Open(menu);
     }
 
@@ -688,6 +695,7 @@ public sealed partial class TaskbarWindow
     private ContextMenu NewMenu()
     {
         var menu = new ContextMenu { Placement = PlacementMode.MousePoint, PlacementTarget = _stage };
+        MenuLook.Dress(menu, _settings);
         _menu = menu;
         return menu;
     }

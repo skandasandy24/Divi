@@ -104,7 +104,7 @@ public sealed partial class TaskbarWindow : Window
         WatchFront();
         PrepareAnimator();
         SlideTo(0);
-        Boxes = new(_settings, _media, _audio, Brightness, _handle, SpotOf, BarTop, keys: true) { WindowsHidden = HiddenIcons };
+        Boxes = new(_settings, _media, _audio, Brightness, _handle, SpotOf, BarTop, keys: true) { OwnMenu = OwnMenu };
     }
 
     private void End()
@@ -388,30 +388,11 @@ public sealed partial class TaskbarWindow : Window
             var overflow = FindWindow("TopLevelWindowForOverflowXamlIsland", null);
             if (overflow != IntPtr.Zero)
             {
-                // See-through until it stands in its place: Windows shows it at its own spot first.
-                SetWindowLong(overflow, -20, GetWindowLong(overflow, -20) | 0x80000);
-                SetLayeredWindowAttributes(overflow, 0, 0, 2);
-                _unseen = overflow;
+                Unsee(overflow); // Until it stands in its place: Windows shows it at its own spot first.
                 PlaceOverflow(overflow);
             }
             WatchOverflow(overflow);
-            Keys(WinKey, B);
-            await Task.Delay(220);
-            if (_closing) { Keys(Escape); return; }
-            bool opened = await Task.Run(() =>
-            {
-                try
-                {
-                    var focus = AutomationElement.FocusedElement;
-                    // Only the arrow, never another icon in its place. Its name is all that tells them apart.
-                    if (focus is null || !focus.Current.Name.Contains("hidden", StringComparison.OrdinalIgnoreCase) || !focus.Current.ClassName.StartsWith("SystemTray.")) return false;
-                    if (!focus.TryGetCurrentPattern(InvokePattern.Pattern, out var press)) return false;
-                    ((InvokePattern)press).Invoke();
-                    return true;
-                }
-                catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException or COMException) { return false; }
-            });
-            if (!opened) { Keys(Escape); return; }
+            if (!await PressArrow()) return;
             for (int i = 0; i < 12; i++)
             {
                 await Task.Delay(40);
@@ -575,7 +556,8 @@ public sealed partial class TaskbarWindow : Window
     private IntPtr _overflow;
     private WindowWatch? _overflowWatch;
 
-    private void WatchOverflow(IntPtr overflow)
+    /// <param name="hidden">Nobody is to see it at all.</param>
+    private void WatchOverflow(IntPtr overflow, bool hidden = false)
     {
         _overflowWatch?.Dispose(); // From a click a moment ago.
         _overflow = overflow;
@@ -585,8 +567,9 @@ public sealed partial class TaskbarWindow : Window
         {
             if (_closing || thing != 0 || AppWatch.ClassOf(window) != "TopLevelWindowForOverflowXamlIsland") return;
             _overflow = window;
+            if (hidden && _unseen != window) Unsee(window); // The first time, Windows makes it just now.
             PlaceOverflow(window);
-            if (IsWindowVisible(window) && InPlace(window)) Reveal();
+            if (!hidden && IsWindowVisible(window) && InPlace(window)) Reveal();
 #if DEBUG
             OverflowMoves++;
 #endif
@@ -636,8 +619,8 @@ public sealed partial class TaskbarWindow : Window
 
     private static void Keys(params byte[] keys)
     {
-        foreach (byte key in keys) keybd_event(key, 0, 0, 0);
-        foreach (byte key in keys.Reverse()) keybd_event(key, 0, 2, 0);
+        foreach (byte key in keys) keybd_event(key, 0, 0, KeyWatch.Mine);
+        foreach (byte key in keys.Reverse()) keybd_event(key, 0, 2, KeyWatch.Mine);
     }
 
 #if DEBUG

@@ -505,7 +505,7 @@ internal static class DebugTaskbar
     public static async Task Caret(Application app, string folder)
     {
         var log = new List<string>();
-        var settings = new Settings();
+        var settings = new Settings { DiviBoxes = false };
         var island = new MainWindow(settings) { IsDemo = true };
         app.MainWindow = island;
         var bar = new TaskbarWindow(settings, island.Media, island.Audio, () => { });

@@ -137,6 +137,37 @@ internal static class DebugEffect
             await Task.Delay(500);
             Check(!screen.EffectOn && settings.LyricsEffect == LyricsEffect.None && !effect.Running && screen.MoodMoving, "back to normal");
             Screen(Path.Combine(folder, "normal.png"));
+            // The letters button: only for songs with both, in the normal look and in the effect.
+            Check(!screen.Letters.IsVisible, "no letters button without other letters");
+            LyricLine[] own = [L(1, "నీ కోసం ఈ పాట"), L(5, "నా మనసు నీదే"), L(12, "ఈ రాత్రి")], english = [L(1, "Nee kosam ee paata"), L(5, "Naa manasu needhe"), L(12, "Ee raatri")];
+            island.DemoLyrics(new(true, english, own));
+            await island.Media.Seek(TimeSpan.FromSeconds(2.5));
+            screen.WakeNow();
+            await Task.Delay(700);
+            Check(screen.Letters.IsVisible && screen.Letters.Opacity > 0.4, "letters button there");
+            Screen(Path.Combine(folder, "letters normal.png"));
+            bool was = settings.LyricsOriginal;
+            screen.PressLetters();
+            await Task.Delay(500);
+            Check(settings.LyricsOriginal != was, $"a click changes the letters, now {(settings.LyricsOriginal ? "original" : "English")}: {screen.Letters.ToolTip}");
+            Screen(Path.Combine(folder, "letters other.png"));
+            screen.PressEffects();
+            for (int i = 0; i < 2; i++)
+            {
+                await island.Media.Seek(TimeSpan.FromSeconds(4.2));
+                screen.WakeNow();
+                await Task.Delay(500);
+                string first = effect.Plan.First(w => w.Text != "").Text;
+                Check(screen.EffectOn && (first == "Nee") != settings.LyricsOriginal, $"in the effect: {(settings.LyricsOriginal ? "original" : "English")}, first word {first}");
+                Screen(Path.Combine(folder, $"letters effect {i}.png"));
+                screen.PressLetters();
+            }
+            screen.RestNow(); await Task.Delay(600);
+            Check(screen.Letters.Opacity < 0.01, "goes away with the others");
+            screen.WakeNow(); await Task.Delay(300);
+            Check(screen.Letters.Opacity > 0.4, "comes back with the others");
+            island.DemoLyrics(new(true, lines));
+            Check(!screen.Letters.IsVisible, "gone with the next song");
             settings.LyricsEffect = LyricsEffect.BlackOnWhite;
             screen.Close();
             await Task.Delay(300);

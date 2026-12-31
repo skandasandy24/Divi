@@ -25,42 +25,77 @@ internal sealed partial class BoxWindow
             foreach (var app in apps) grid.Children.Add(HiddenTile(app));
             if (apps.Count == 0) grid.Children.Add(_look.Text("Nothing here", 12.5, dim: true));
         }
-        return [new StackPanel { Children = { _look.Heading("Hidden icons", "Menus", ShowWindowsHidden), grid } }];
-    }
-
-    private void ShowWindowsHidden()
-    {
-        _boxes.Close(now: true);
-        _boxes.WindowsHidden?.Invoke();
+        return [new StackPanel { Children = { _look.Heading("Hidden icons"), grid } }];
     }
 
     private Button HiddenTile(HiddenApp app)
     {
         FrameworkElement picture = BoxLook.Picture(app.Look == "" && app.Picture is null ? app.Path : app.Look, 24, app.Picture);
-        Button tile;
-        {
-            tile = _look.Tap(picture, () => Use(app), app.Name, shape: _look.Design == BoxDesign.Facet ? PlateShape.Hexagon : null, radius: _look.Design is BoxDesign.Notch or BoxDesign.Islands ? 22 : 13);
-            (tile.Width, tile.Height, tile.Margin) = (_look.Design == BoxDesign.Facet ? 48 : 44, 44, new(0, 3, 0, 3));
-        }
+        var tile = _look.Tap(picture, () => _ = Use(app), app.Name, shape: _look.Design == BoxDesign.Facet ? PlateShape.Hexagon : null, radius: _look.Design is BoxDesign.Notch or BoxDesign.Islands ? 22 : 13);
+        (tile.Width, tile.Height, tile.Margin) = (_look.Design == BoxDesign.Facet ? 48 : 44, 44, new(0, 3, 0, 3));
         tile.ToolTip = app.Name;
-        // Its menu belongs to the program, and only Windows' own icon can bring it up.
-        tile.MouseRightButtonUp += (_, e) => { e.Handled = true; ShowWindowsHidden(); };
+        tile.MouseRightButtonUp += (_, e) => { e.Handled = true; HiddenMenu(app); };
         return tile;
     }
 
-    /// <summary>What a click on such an icon nearly always does: the program comes to the front.</summary>
-    private void Use(HiddenApp app)
+    /// <summary>What a click on such an icon nearly always does: the program comes to the front. One that has nothing to open shows its menu.</summary>
+    private async Task Use(HiddenApp app)
     {
         if (_demo) return;
         var open = OpenApps.Read([]).FirstOrDefault(a => a.Windows.Any(w => OpenApps.Stable(w.Path).Equals(OpenApps.Stable(app.Path), StringComparison.OrdinalIgnoreCase)));
         if (open is not null) { _boxes.Close(); OpenApps.Activate(open.Windows[0].Handle); return; }
+        if (await WayIn(app) is { } way) { if (!_ending) Open(new("", "", way)); }
+        else if (!_ending) HiddenMenu(app);
+    }
+
+    /// <summary>What to start for it. Null for parts of Windows and of drivers without a window of their own.</summary>
+    internal static async Task<string?> WayIn(HiddenApp app)
+    {
         string file = System.IO.Path.GetFileName(app.Path);
-        if (file.Equals("SecurityHealthSystray.exe", StringComparison.OrdinalIgnoreCase)) { Open(new("", "", "windowsdefender:")); return; }
-        if (OpenApps.PackageOf(app.Process) is { } id) { Open(new("", "", @"shell:AppsFolder\" + id)); return; }
-        // Parts of Windows and of drivers only answer to their own icon.
-        string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        if (app.Path.StartsWith(windows, StringComparison.OrdinalIgnoreCase) || file.Contains("container", StringComparison.OrdinalIgnoreCase) || file.Contains("tray", StringComparison.OrdinalIgnoreCase)) { ShowWindowsHidden(); return; }
-        Open(new("", "", app.Path));
+        if (file.Equals("SecurityHealthSystray.exe", StringComparison.OrdinalIgnoreCase)) return "windowsdefender:";
+        if (OpenApps.PackageOf(app.Process) is { } id) return @"shell:AppsFolder\" + id;
+        if (!IsPart(app)) return app.Path;
+        if (!file.StartsWith("nv", StringComparison.OrdinalIgnoreCase)) return null;
+        // The icon belongs to NVIDIA's driver. Its app is another program.
+        var apps = await BoxData.Apps();
+        return (apps.Find(a => a.Name.Equals("NVIDIA App", StringComparison.OrdinalIgnoreCase)) ?? apps.Find(a => a.Name.Equals("NVIDIA Control Panel", StringComparison.OrdinalIgnoreCase)))?.Open;
+    }
+
+    /// <summary>Part of Windows or of a driver: started by itself it does nothing.</summary>
+    private static bool IsPart(HiddenApp app)
+    {
+        string file = System.IO.Path.GetFileName(app.Path);
+        return app.Path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + @"\", StringComparison.OrdinalIgnoreCase)
+            || file.Contains("container", StringComparison.OrdinalIgnoreCase) || file.Contains("tray", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void HiddenMenu(HiddenApp app)
+    {
+        var items = new List<(string, Action?)> { ("Open", () => _ = Use(app)) };
+        if (OpenApps.PackageOf(app.Process) is null) items.Add(("Open file location", () => { _boxes.Close(); if (!_demo) OpenApps.ShowFile(app.Path); }));
+        if (!IsPart(app))
+        {
+            string pin = OpenApps.PinFor(app);
+            var pins = _settings.TaskbarPins ?? [];
+            items.Add(pins.Contains(pin) ? ("Unpin from the bar", () => _settings.TaskbarPins = pins.Where(p => p != pin).ToList()) : ("Pin to the bar", () => _settings.TaskbarPins = [.. pins, pin]));
+        }
+        if (!Windows10.Here && _boxes.OwnMenu is { } own)
+            items.Add(("App's own menu", async () =>
+            {
+                if (_demo) return;
+                _boxes.Close(now: true);
+                await own(app);
+            }));
+        items.Add(("", null));
+        items.Add(("End task", async () =>
+        {
+            if (_demo) return;
+            bool ended = await OpenApps.End(app);
+            if (_ending) return;
+            if (ended) { Build(); Place(); UpdateLayout(); PlaceGlass(); }
+            else Menu(($"Windows doesn't let Divi end {app.Name}", null));
+        }));
+        Menu([.. items]);
     }
 
     // ---- Quick settings -----------------------------------------------------
@@ -92,6 +127,8 @@ internal sealed partial class BoxWindow
     }
 
     private IReadOnlyList<NearbyDevice> _devices = [];
+    /// <summary>What comes back after airplane mode.</summary>
+    private static (bool Wifi, bool Bluetooth) _landing = (true, true);
 
     private void FillSwitches(Panel all)
     {
@@ -100,7 +137,8 @@ internal sealed partial class BoxWindow
         bool? muted = _demo ? false : _boxes.Audio.MicMuted;
         Add(wifi ? "wifi-high" : "wifi-slash", _demo ? "Example Wi-Fi" : wifi ? QuickControls.Wifi()?.Name ?? "Wi-Fi" : "Wi-Fi", "Wi-Fi", wifi, () => Radio(_wifi, "ms-settings:network-wifi"), "ms-settings:network-wifi");
         Add(bluetooth ? "bluetooth" : "bluetooth-slash", _devices.Count > 0 ? _devices[0].Name : "Bluetooth", "Bluetooth", bluetooth, () => Radio(_bluetooth, "ms-settings:bluetooth"), "ms-settings:bluetooth");
-        Add("airplane-tilt", "Airplane mode", "Airplane mode", false, () => Go("ms-settings:network-airplanemode"), "ms-settings:network-airplanemode");
+        bool plane = !_demo && (_wifi ?? _bluetooth) is not null && !wifi && !bluetooth;
+        Add("airplane-tilt", "Airplane mode", "Airplane mode", plane, () => Airplane(!plane), "ms-settings:network-airplanemode");
         Add(muted == true ? "microphone-slash" : "microphone", "Microphone", "Microphone", muted == false, () => { _boxes.Audio.ToggleMic(); FillSwitches(all); }, "ms-settings:sound");
         bool dark = _demo || QuickControls.DarkMode;
         Add("circle-half", "Dark mode", "Dark mode", dark, () => { QuickControls.DarkMode = !dark; FillSwitches(all); }, "ms-settings:colors");
@@ -110,6 +148,19 @@ internal sealed partial class BoxWindow
         {
             // Windows can refuse apps control of radios. Its own page always works.
             if (radio is null || !await QuickControls.Toggle(radio)) { Go(page); return; }
+            await Task.Delay(120);
+            if (!_ending) FillSwitches(all);
+        }
+
+        // Wi-Fi and Bluetooth off, and later on again as far as they were on.
+        async void Airplane(bool on)
+        {
+            bool done = (_wifi ?? _bluetooth) is not null;
+            var before = _landing;
+            if (on) _landing = (wifi, bluetooth);
+            if (_wifi is not null && (on ? wifi : before.Wifi)) done &= await QuickControls.Toggle(_wifi);
+            if (_bluetooth is not null && (on ? bluetooth : before.Bluetooth)) done &= await QuickControls.Toggle(_bluetooth);
+            if (!done) { Go("ms-settings:network-airplanemode"); return; }
             await Task.Delay(120);
             if (!_ending) FillSwitches(all);
         }

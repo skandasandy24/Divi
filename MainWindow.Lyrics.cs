@@ -94,6 +94,7 @@ public partial class MainWindow
             LyricsState.NoConnection => "Lyrics are not reachable right now",
             _ => Media.Track is null ? "Nothing is playing" : "Looking for lyrics…",
         });
+        _screen?.ShowLetters(_settings.Lyrics && _lyricsState == LyricsState.Found && _lyrics?.Original is not null, _settings.LyricsOriginal);
         LettersButton.ToolTip = _settings.LyricsOriginal ? "Show in English letters" : "Show the original letters";
 
         LyricsButton.IsEnabled = instead || _lyricsState is not (LyricsState.None or LyricsState.Looking);
@@ -160,6 +161,7 @@ public partial class MainWindow
             _screenInFront = front;
             UpdateIsland();
         };
+        screen.OtherLetters += SwapLetters;
         screen.Closed += (_, _) =>
         {
             if (_screen != screen) return;
@@ -175,7 +177,9 @@ public partial class MainWindow
         UpdateLyrics();
     }
 
-    private void Letters_Click(object sender, RoutedEventArgs e)
+    private void Letters_Click(object sender, RoutedEventArgs e) => SwapLetters();
+
+    private void SwapLetters()
     {
         _settings.LyricsOriginal = !_settings.LyricsOriginal;
         if (_lyrics is { } lyrics) ShowWords(lyrics);

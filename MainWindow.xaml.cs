@@ -82,6 +82,7 @@ public partial class MainWindow : Window
         BuildPages();
         BuildDots();
 
+        MenuLook.DressAlways(Pill.ContextMenu, _settings);
         _clock.Tick += (_, _) => { UpdateClock(); WatchApps(); Repair(); };
         SeekBar.Moved += UpdateClock;
         _mouse.Tick += (_, _) => WatchMouse();

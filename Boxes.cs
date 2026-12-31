@@ -15,8 +15,8 @@ internal sealed class Boxes : IDisposable
     /// <summary>The button on the bar that a box belongs to, and the top of the bar, both in WPF's units.</summary>
     public Func<BoxKind, Rect> Spot { get; }
     public Func<double> BarTop { get; }
-    /// <summary>Windows' own box of hidden icons, for the menus of the icons.</summary>
-    public Action? WindowsHidden { get; init; }
+    /// <summary>Opens the menu that a program gives to its hidden icon. False when it shows nothing.</summary>
+    public Func<HiddenApp, Task<bool>>? OwnMenu { get; init; }
 
     private readonly KeyWatch? _keys;
     private readonly DispatcherTimer _outside = new() { Interval = TimeSpan.FromMilliseconds(60) };

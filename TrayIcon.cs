@@ -23,6 +23,7 @@ public sealed class TrayIcon : IDisposable
         var quit = new MenuItem { Header = "Quit Divi" };
         quit.Click += (_, _) => island.Close();
         foreach (var item in new Control[] { open, autoHide, new Separator(), quit }) _menu.Items.Add(item);
+        MenuLook.DressAlways(_menu, settings);
         _menu.Opened += (_, _) =>
         {
             // Without focus, the menu would not close when clicking elsewhere.

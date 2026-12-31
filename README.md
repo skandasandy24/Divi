@@ -8,7 +8,7 @@
 
 A small pill at the top of the screen shows the time, your music and short alerts,<br>and opens into a control center when you click it. Its own taskbar comes with it, if you like.
 
-[![Download](https://img.shields.io/badge/Download-Divi%20for%20Windows-7c3aed?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/skandasandy24/Divi/releases/download/v0.16.8/Divi-0.16.8.zip)
+[![Download](https://img.shields.io/badge/Download-Divi%20for%20Windows-7c3aed?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/skandasandy24/Divi/releases/download/v0.16.9/Divi-0.16.9.zip)
 &nbsp;
 [![Latest release](https://img.shields.io/github/v/release/skandasandy24/Divi?style=for-the-badge&label=latest&color=1f2937)](../../releases/latest)
 
@@ -84,16 +84,18 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 - A big cover with its colours moving behind it, playback buttons and bars that follow the sound
 - Lyrics in English letters, in the island or full screen with the cover softly behind them
 - An effects button in the full screen lyrics: the words pop up one by one on a wall of lines, white on black or black on white
+- A letters button in the full screen lyrics: English letters or the song's own
 - Drag the progress bar to move in the song
 
 **Taskbar**
 - Four looks: Glass, Notch, Facet and Trio
-- Drag apps to move them, right-click menus, auto-hide, a show desktop corner, app names and three sizes
+- Drag apps to move them, right-click menus with End task, auto-hide, a show desktop corner, app names and three sizes
 - Click an open app and its window goes into the icon and back in one of eleven animations: Glide, Genie, Pill, Spring, Dust, TV off, Black hole, Droplet, Fold, Paper plane and Throw
 - Full width from edge to edge: opaque, translucent or transparent
 - One transparency slider from solid black to glass in the colour of your wallpaper. A switch keeps it the same as the island's
 - Battery in five styles, and switches for the media player, time and date
 - Its own Start, Search, hidden icons, quick settings and notifications with calendar, in the theme, colour and transparency of the bar. Right-click the bar to use the ones of Windows instead
+- Click a hidden icon to open its app, or right-click it for its own menu, End task and more
 - A sound mixer under the volume in quick settings, with the system sounds and every app
 - Point at an open app to see its windows side by side, live. Click one to go to it, or close it with its X
 - Click the song cover to open the music page, or switch the island off and use only the taskbar
@@ -106,7 +108,7 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 
 ## Download
 
-1. **[Download Divi for Windows](https://github.com/skandasandy24/Divi/releases/download/v0.16.8/Divi-0.16.8.zip)** (a ZIP file).
+1. **[Download Divi for Windows](https://github.com/skandasandy24/Divi/releases/download/v0.16.9/Divi-0.16.9.zip)** (a ZIP file).
 2. Right-click the ZIP and choose **Extract All**.
 3. Open `Divi.exe` in the new folder. Nothing needs to be installed.
 

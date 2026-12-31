@@ -255,7 +255,21 @@
                             <DataTemplate>
                                 <Border Style="{StaticResource CardBox}">
                                     <StackPanel>
-                                        <DockPanel Margin="0,0,0,8">
+                                        <ToggleButton x:Name="Unfold" IsChecked="{Binding Open, Mode=OneTime}" Cursor="Hand" AutomationProperties.Name="{Binding Version}" Style="{x:Null}" HorizontalAlignment="Stretch"
+                                                      Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=StackPanel}}">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"><ContentPresenter /></Border></ControlTemplate>
+                                        </ToggleButton.Template>
+                                        <DockPanel>
+                                            <local:Icon Kind="caret-right" Size="13" DockPanel.Dock="Right" Margin="12,0,2,0" Opacity="0.6" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                                <local:Icon.Style>
+                                                    <Style TargetType="local:Icon">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsChecked, ElementName=Unfold}" Value="True"><Setter Property="RenderTransform"><Setter.Value><RotateTransform Angle="90" /></Setter.Value></Setter></DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </local:Icon.Style>
+                                            </local:Icon>
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding Date}" Opacity="0.55" VerticalAlignment="Center" />
                                             <TextBlock Text="{Binding Version}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
                                             <Border Margin="10,0,0,0" Padding="8,2" CornerRadius="9" Background="#335B8CFF" VerticalAlignment="Center" HorizontalAlignment="Left">
@@ -270,7 +284,16 @@
                                                 <TextBlock Text="This version" FontSize="12" />
                                             </Border>
                                         </DockPanel>
-                                        <ItemsControl ItemsSource="{Binding Changes}">
+                                        </ToggleButton>
+                                        <ItemsControl ItemsSource="{Binding Changes}" Margin="0,8,0,0">
+                                            <ItemsControl.Style>
+                                                <Style TargetType="ItemsControl">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsChecked, ElementName=Unfold}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ItemsControl.Style>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <DockPanel Margin="0,2">

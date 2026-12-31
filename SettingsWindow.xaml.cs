@@ -23,14 +23,26 @@ public partial class SettingsWindow : Window
         ("Trio", "Three black islands: apps, music, and the time."),
     ];
 
-    /// <summary>What each version brought, newest first. Close versions share a card where the notes don't tell them apart.</summary>
+    /// <summary>The list shows this many. The others are on GitHub.</summary>
+    private const int NewsShown = 5;
+
+    /// <summary>What each version brought, newest first, in at most four short points. Close versions share a card where the notes don't tell them apart.</summary>
     internal sealed record Release(string Version, string Date, string[] Changes)
     {
         public bool Current { get; init; }
+        /// <summary>Its changes are shown without a click.</summary>
+        public bool Open { get; init; }
     }
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.9", "31 Dec 2026",
+        [
+            "Hidden icons stay in Divi: click to open the app, right click for its menu and End task",
+            "Right click menus in your taskbar's theme, with End task for apps on the bar",
+            "Windows+Q, Windows+B, Ctrl+Esc and airplane mode work in Divi too",
+            "Letters button in the full screen lyrics: English letters or the song's own",
+        ]),
         new("0.16.8", "31 Dec 2026",
         [
             "The buttons over the lyrics effect are one small row at the bottom, and go away 2 seconds after the mouse stops",
@@ -250,7 +262,7 @@ public partial class SettingsWindow : Window
         ShowLinks();
         VersionText.Text = $"Divi {typeof(App).Assembly.GetName().Version!.ToString(3)}";
         string running = typeof(App).Assembly.GetName().Version!.ToString(3);
-        News.ItemsSource = WhatsNew.Select(r => r with { Current = r.Version == running }).ToArray();
+        News.ItemsSource = WhatsNew.Take(NewsShown).Select((r, i) => r with { Current = r.Version == running, Open = i == 0 }).ToArray();
         ShowNotes();
         StartUpdates();
         _ready = true;

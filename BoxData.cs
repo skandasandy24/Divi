@@ -277,7 +277,7 @@ internal static partial class BoxData
                 if (!running.TryGetValue(path, out uint process) || found.Exists(f => f.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) continue;
                 if (path.EndsWith(@"\explorer.exe", StringComparison.OrdinalIgnoreCase) || process == Environment.ProcessId) continue;
                 string tip = (one!.GetValue("InitialTooltip") as string ?? "").Split('\n')[0].Trim();
-                string called = AppWatch.Called(path, Path.GetFileNameWithoutExtension(path));
+                string called = OpenApps.Called(path, process).Name;
                 found.Add(new(tip is { Length: > 0 and < 40 } ? tip : called, path, process, one.GetValue("IconSnapshot") is byte[] { Length: > 0 } bytes ? Decode(bytes) : null, LookOf(path, process)));
             }
         }

@@ -29,11 +29,16 @@ public sealed class LyricsScreen : Window
     /// <summary>Came to the front or went behind something.</summary>
     public event Action<bool>? Front;
 
+    /// <summary>The other letters are wanted.</summary>
+    public event Action? OtherLetters;
+
     private readonly MediaService _media;
     private readonly Settings _settings;
     /// <summary>The lyrics word by word. Lies over everything but the buttons.</summary>
     private readonly KineticLyrics _effect;
     private readonly Border _effects = new() { Width = 56, Height = 56, Background = Brushes.Transparent, Cursor = Cursors.Hand };
+    /// <summary>English letters or the song's own, as in the island. Only there for songs that have both.</summary>
+    private readonly Border _letters = new() { Width = 56, Height = 56, Background = Brushes.Transparent, Cursor = Cursors.Hand, Visibility = Visibility.Collapsed };
     private readonly TextBlock _hint = Text(22, FontWeights.SemiBold, 0);
     /// <summary>Behind the time and the buttons while an effect is on.</summary>
     private readonly Border _plate = new() { Width = 620, Height = 56, CornerRadius = new(28), Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x17, 0x16, 0x1B)), Visibility = Visibility.Collapsed };
@@ -123,6 +128,14 @@ public sealed class LyricsScreen : Window
         UpdateEffect();
     }
 
+    /// <param name="both">The song has its own letters and English ones.</param>
+    public void ShowLetters(bool both, bool original)
+    {
+        _letters.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
+        _letters.ToolTip = original ? "Show in English letters" : "Show the original letters";
+        Canvas.SetLeft(_hint, StageWidth - 56 * (both ? 3 : 2) - 44 - (both ? 24 : 12) - 716);
+    }
+
     // ---- The effect -------------------------------------------------------------
 
     private void Move()
@@ -154,6 +167,7 @@ public sealed class LyricsScreen : Window
         var ink = on && !_effect.Dark ? Brushes.Black : Brushes.White;
         System.Windows.Documents.TextElement.SetForeground(_exit, ink);
         System.Windows.Documents.TextElement.SetForeground(_effects, ink);
+        System.Windows.Documents.TextElement.SetForeground(_letters, ink);
         _hint.Foreground = ink;
         if (on == _effectOn) return;
         _effectOn = on;
@@ -248,6 +262,13 @@ public sealed class LyricsScreen : Window
         _effects.MouseLeftButtonDown += (_, e) => e.Handled = true; // Two quick clicks are two looks on, not a double click.
         _effects.MouseLeftButtonUp += (_, e) => { e.Handled = true; NextEffect(); };
         Place(stage, _effects, StageWidth - 56 * 2 - 44 - 12, 40);
+        _letters.Child = new Icon("translate", 30) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _letters.Opacity = 0.5;
+        _letters.MouseEnter += (_, _) => Fade(_letters, 1, 120);
+        _letters.MouseLeave += (_, _) => Fade(_letters, 0.5, 120);
+        _letters.MouseLeftButtonDown += (_, e) => e.Handled = true;
+        _letters.MouseLeftButtonUp += (_, e) => { e.Handled = true; OtherLetters?.Invoke(); };
+        Place(stage, _letters, StageWidth - 56 * 3 - 44 - 24, 40);
         _hint.Width = 700;
         _hint.TextAlignment = TextAlignment.Right;
         _hint.IsHitTestVisible = false;
@@ -372,13 +393,14 @@ public sealed class LyricsScreen : Window
         _still.Stop();
         // With an effect the words come first: the buttons go even with the mouse on them, but not out of the hand.
         if (_effectOn && _seek.IsMouseCaptured) { StayAwhile(); return; }
-        if (!_effectOn && (_buttons.IsMouseOver || _seek.IsMouseOver || _exit.IsMouseOver || _effects.IsMouseOver)) return;
+        if (!_effectOn && (_buttons.IsMouseOver || _seek.IsMouseOver || _exit.IsMouseOver || _effects.IsMouseOver || _letters.IsMouseOver)) return;
         _resting = true;
         Mouse.OverrideCursor = null;
         Cursor = Cursors.None;
         ForceCursor = true;
         Fade(_exit, 0, 400);
         Fade(_effects, 0, 400);
+        Fade(_letters, 0, 400);
         if (_effectOn) ShowControls(false, 400);
     }
 
@@ -405,6 +427,7 @@ public sealed class LyricsScreen : Window
             _resting = false;
             Fade(_exit, _exit.IsMouseOver ? 1 : 0.5, 200);
             Fade(_effects, _effects.IsMouseOver ? 1 : 0.5, 200);
+            Fade(_letters, _letters.IsMouseOver ? 1 : 0.5, 200);
             if (_effectOn) ShowControls(true, 200);
         }
     }
@@ -483,6 +506,8 @@ public sealed class LyricsScreen : Window
 #if DEBUG
     internal KineticLyrics Effect => _effect;
     internal bool EffectOn => _effectOn;
+    internal Border Letters => _letters;
+    internal void PressLetters() => _letters.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = MouseLeftButtonUpEvent });
     internal void PressEffects() => _effects.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = MouseLeftButtonUpEvent });
     internal bool ControlsShown => _row.IsHitTestVisible;
     internal void RestNow() => Rest();

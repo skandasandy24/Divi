@@ -4,7 +4,7 @@ using System.Windows.Threading;
 namespace Divi;
 
 /// <summary>
-/// The Windows key, and Windows with S, A or N, open Divi's boxes instead of Windows' own, never both. Looks only at those
+/// The Windows key or Ctrl+Esc, and Windows with S, Q, A, N or B, open Divi's boxes instead of Windows' own, never both. Looks only at those
 /// keys, notes nothing, and lets everything through while a game or fullscreen app is there. On its own thread: a keyboard
 /// must never wait for the rest of Divi.
 /// </summary>
@@ -14,7 +14,7 @@ internal sealed class KeyWatch : IDisposable
     private const uint LeftWin = 0x5B, RightWin = 0x5C, Nothing = 0xE8;
 
     /// <summary>Put on the keys pressed here.</summary>
-    private const nuint Mine = 0xD1B1;
+    internal const nuint Mine = 0xD1B1;
     /// <summary>Tests press keys without hands.</summary>
     internal static bool Tested { get; set; }
 
@@ -67,10 +67,16 @@ internal sealed class KeyWatch : IDisposable
             return 1;
         }
         if (!down && key.Code == _swallowed) { _swallowed = 0; return 1; }
+        // Ctrl+Esc is the other key for Start. With Shift it is Task Manager's.
+        if (down && !_held && key.Code == 0x1B && On && GetAsyncKeyState(0x11) < 0 && GetAsyncKeyState(0x10) >= 0 && GetAsyncKeyState(0x12) >= 0)
+        {
+            if (_swallowed != key.Code) { _swallowed = key.Code; _open(BoxKind.Start); }
+            return 1;
+        }
         if (!down || !_held) return Pass(code, what, ref key);
         if (GetAsyncKeyState((int)LeftWin) >= 0 && GetAsyncKeyState((int)RightWin) >= 0) { _held = false; return Pass(code, what, ref key); } // It went up where nobody could see, as after Windows+L.
         _used = true;
-        BoxKind? box = key.Code switch { 0x53 => BoxKind.Search, 0x41 => BoxKind.Quick, 0x4E => BoxKind.News, _ => null };
+        BoxKind? box = key.Code switch { 0x53 or 0x51 => BoxKind.Search, 0x42 => BoxKind.Hidden, 0x41 => BoxKind.Quick, 0x4E => BoxKind.News, _ => null };
         // Windows+Shift+S and the like stay Windows' own.
         if (box is null || !On || GetAsyncKeyState(0x10) < 0 || GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0) return Pass(code, what, ref key);
         if (_swallowed == key.Code) return 1; // Held down, it repeats.

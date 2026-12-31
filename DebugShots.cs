@@ -198,6 +198,19 @@ internal static class DebugShots
         log.Add($"{((string)window.Tabs.SelectedItem == "Taskbar" ? "ok" : "WRONG")}: Behaviour opens at the taskbar too");
         window.ShowUpdates();
         log.Add($"{(window.VersionText.IsVisible ? "ok" : "WRONG")}: the update message opens Updates");
+        await Task.Delay(200);
+        var news = Below(window.News).OfType<ToggleButton>().ToList();
+        double Listed() => window.News.ActualHeight;
+        double before0 = Listed();
+        log.Add($"{(news.Count == 5 && news[0].IsChecked == true && news.Skip(1).All(n => n.IsChecked == false) ? "ok" : "WRONG")}: What's new lists {news.Count}, only the newest open, {before0:F0} high");
+        ((System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(news[1])).Toggle();
+        await Task.Delay(200);
+        double opened = Listed();
+        window.Scroller.ScrollToBottom();
+        await Shot(window, folder, "news-second", 200);
+        ((System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(news[1])).Toggle();
+        await Task.Delay(200);
+        log.Add($"{(opened > before0 + 20 && Math.Abs(Listed() - before0) < 1 ? "ok" : "WRONG")}: a click opens an older one and closes it: {before0:F0}, {opened:F0}, {Listed():F0}");
         window.GoTo("Behaviour", "Taskbar");
         await Task.Delay(100);
         var on = Below(window.Pages).OfType<Button>().First(b => b.IsVisible && b.Content as string == "Turn on");
@@ -211,7 +224,7 @@ internal static class DebugShots
         int tried = 0;
         foreach (var box in Below(window.Pages).OfType<ToggleButton>().Concat(Hidden(window)).Distinct())
         {
-            if (box.GetBindingExpression(ToggleButton.IsCheckedProperty)?.ResolvedSourcePropertyName is not { } name) continue;
+            if (box.GetBindingExpression(ToggleButton.IsCheckedProperty)is not { ResolvedSource: Settings, ResolvedSourcePropertyName: { } name }) continue;
             var before = all.ToDictionary(p => p.Name, p => p.GetValue(settings));
             box.IsChecked = box.IsChecked != true;
             var changed = all.Where(p => !Equals(p.GetValue(settings), before[p.Name])).Select(p => p.Name).ToArray();

@@ -252,13 +252,16 @@ internal sealed partial class BoxWindow : Window
         else if (_input is not null && e.Key == Key.Enter && _rows.Count > 0) { e.Handled = true; Open(_rows[Math.Max(0, _chosen)].What); }
     }
 
-    private void Menu(params (string Name, Action Do)[] items)
+    /// <param name="items">Without something to do it is only a sentence. Without a name it is a line.</param>
+    private void Menu(params (string Name, Action? Do)[] items)
     {
         var menu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint, PlacementTarget = _body };
+        MenuLook.Dress(menu, _settings);
         foreach (var (name, act) in items)
         {
-            var item = new MenuItem { Header = name };
-            item.Click += (_, _) => act();
+            if (name == "") { menu.Items.Add(new Separator()); continue; }
+            var item = new MenuItem { Header = new TextBlock { Text = name }, IsEnabled = act is not null };
+            item.Click += (_, _) => act?.Invoke();
             menu.Items.Add(item);
         }
         MenuOpen = true;
