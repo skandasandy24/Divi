@@ -8,7 +8,7 @@
 
 A small pill at the top of the screen shows the time, your music and short alerts,<br>and opens into a control center when you click it. Its own taskbar comes with it, if you like.
 
-[![Download](https://img.shields.io/badge/Download-Divi%20for%20Windows-7c3aed?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/skandasandy24/Divi/releases/download/v0.16.7/Divi-0.16.7.zip)
+[![Download](https://img.shields.io/badge/Download-Divi%20for%20Windows-7c3aed?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/skandasandy24/Divi/releases/download/v0.16.8/Divi-0.16.8.zip)
 &nbsp;
 [![Latest release](https://img.shields.io/github/v/release/skandasandy24/Divi?style=for-the-badge&label=latest&color=1f2937)](../../releases/latest)
 
@@ -106,7 +106,7 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 
 ## Download
 
-1. **[Download Divi for Windows](https://github.com/skandasandy24/Divi/releases/download/v0.16.7/Divi-0.16.7.zip)** (a ZIP file).
+1. **[Download Divi for Windows](https://github.com/skandasandy24/Divi/releases/download/v0.16.8/Divi-0.16.8.zip)** (a ZIP file).
 2. Right-click the ZIP and choose **Extract All**.
 3. Open `Divi.exe` in the new folder. Nothing needs to be installed.
 

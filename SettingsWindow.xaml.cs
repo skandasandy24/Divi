@@ -31,6 +31,10 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.8", "31 Dec 2026",
+        [
+            "The buttons over the lyrics effect are one small row at the bottom, and go away 2 seconds after the mouse stops",
+        ]),
         new("0.16.7", "31 Dec 2026",
         [
             "Divi's own Start, Search, hidden icons, quick settings and notifications with calendar, always in the theme, colour and transparency of your taskbar. Right click on the bar to use the ones of Windows instead",

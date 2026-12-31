@@ -85,10 +85,30 @@ internal static class DebugEffect
             await Task.Delay(600);
             Check(!screen.ControlsShown, "buttons gone while the mouse rests");
             Screen(Path.Combine(folder, "resting.png"));
+            await island.Media.Seek(TimeSpan.FromSeconds(4.9));
             screen.WakeNow();
             await Task.Delay(500);
-            Check(screen.ControlsShown, "buttons back with the mouse");
+            Check(screen.ControlsShown && screen.Panel.Height < 50 && screen.Panel.Top > screen.ActualHeight * 0.9, $"small row at the bottom with the mouse: {screen.Panel}, of {screen.ActualHeight}");
             Screen(Path.Combine(folder, "buttons.png"));
+            // With the mouse lying on the play button, playing and paused.
+            Native.GetCursorPos(out var home);
+            foreach (bool playing in new[] { true, false })
+            {
+                island.Media.DemoPlaying(playing);
+                var on = screen.Controls.Play.PointToScreen(new(38, 38));
+                SetCursorPos((int)on.X + 6, (int)on.Y); await Task.Delay(60);
+                SetCursorPos((int)on.X, (int)on.Y); await Task.Delay(400);
+                bool over = screen.Controls.Play.IsMouseOver, shown = screen.ControlsShown;
+                await Task.Delay(1200); bool still1 = screen.ControlsShown;
+                await Task.Delay(1000);
+                Check(over && shown && still1 && !screen.ControlsShown, $"{(playing ? "playing" : "paused")}, mouse resting on play: there at first {over}/{shown}/{still1}, gone after 2 seconds {!screen.ControlsShown}");
+                await Task.Delay(500);
+                Check(!screen.ControlsShown, "stays away");
+            }
+            SetCursorPos(home.X, home.Y);
+            await Task.Delay(300);
+            Check(screen.ControlsShown, "back when the mouse moves");
+            island.Media.DemoPlaying(true);
             island.Media.DemoPlaying(false);
             await Task.Delay(500);
             double still = effect.Clock;
@@ -130,6 +150,7 @@ internal static class DebugEffect
         Note($"{wrong} wrong");
         Environment.Exit(wrong == 0 ? 0 : 1);
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
         static void Screen(string file)
         {
             var size = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;

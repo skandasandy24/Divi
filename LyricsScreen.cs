@@ -36,7 +36,7 @@ public sealed class LyricsScreen : Window
     private readonly Border _effects = new() { Width = 56, Height = 56, Background = Brushes.Transparent, Cursor = Cursors.Hand };
     private readonly TextBlock _hint = Text(22, FontWeights.SemiBold, 0);
     /// <summary>Behind the time and the buttons while an effect is on.</summary>
-    private readonly Border _plate = new() { Width = 620, Height = 176, CornerRadius = new(36), Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x17, 0x16, 0x1B)), Visibility = Visibility.Collapsed };
+    private readonly Border _plate = new() { Width = 620, Height = 56, CornerRadius = new(28), Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x17, 0x16, 0x1B)), Visibility = Visibility.Collapsed };
     private readonly StackPanel _names = new() { Width = CoverSize };
     private readonly Grid _time = new() { Width = CoverSize }, _row = new() { Width = CoverSize };
     /// <summary>Between two songs the effect waits a moment for the next words, instead of flashing the other look.</summary>
@@ -160,11 +160,16 @@ public sealed class LyricsScreen : Window
         _effect.Visibility = _plate.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         foreach (var part in new UIElement[] { _cover, _names, _words, _note }) part.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
         _words.IsHitTestVisible = !on && !_saying;
-        double left = on ? (StageWidth - CoverSize) / 2 : Left0;
-        Canvas.SetLeft(_time, left);
-        Canvas.SetLeft(_row, left);
-        Canvas.SetTop(_time, on ? 782 : 846);
-        Canvas.SetTop(_row, on ? 830 : 900);
+        // With an effect, one small row at the very bottom, so that it is not in the way of the words.
+        _buttons.LayoutTransform = on ? new ScaleTransform(0.5, 0.5) : Transform.Identity;
+        _row.Width = on ? 140 : CoverSize;
+        _time.Width = on ? 420 : CoverSize;
+        Canvas.SetLeft(_row, on ? 666 : Left0);
+        Canvas.SetLeft(_time, on ? 826 : Left0);
+        Canvas.SetTop(_row, on ? 1019 : 900);
+        Canvas.SetTop(_time, on ? 1024 : 846);
+        _still.Interval = TimeSpan.FromSeconds(on ? 2 : 3);
+        if (!_resting) StayAwhile();
         ShowControls(!on || !_resting, 0);
         if (on)
         {
@@ -197,7 +202,7 @@ public sealed class LyricsScreen : Window
         _names.Children.Add(_title);
         _names.Children.Add(_artist);
         Place(stage, _names, Left0, 750);
-        Place(stage, _plate, (StageWidth - 620) / 2, 756);
+        Place(stage, _plate, (StageWidth - 620) / 2, StageHeight - 56 - 14);
 
         _time.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         _time.ColumnDefinitions.Add(new());
@@ -365,7 +370,9 @@ public sealed class LyricsScreen : Window
     private void Rest()
     {
         _still.Stop();
-        if (_buttons.IsMouseOver || _seek.IsMouseOver || _exit.IsMouseOver || _effects.IsMouseOver) return;
+        // With an effect the words come first: the buttons go even with the mouse on them, but not out of the hand.
+        if (_effectOn && _seek.IsMouseCaptured) { StayAwhile(); return; }
+        if (!_effectOn && (_buttons.IsMouseOver || _seek.IsMouseOver || _exit.IsMouseOver || _effects.IsMouseOver)) return;
         _resting = true;
         Mouse.OverrideCursor = null;
         Cursor = Cursors.None;
@@ -373,6 +380,20 @@ public sealed class LyricsScreen : Window
         Fade(_exit, 0, 400);
         Fade(_effects, 0, 400);
         if (_effectOn) ShowControls(false, 400);
+    }
+
+    /// <summary>The buttons stay for a few seconds from now.</summary>
+    private void StayAwhile()
+    {
+        _still.Stop();
+        _still.Start();
+    }
+
+    /// <summary>A click without moving the mouse counts as well.</summary>
+    protected override void OnPreviewMouseUp(MouseButtonEventArgs e)
+    {
+        base.OnPreviewMouseUp(e);
+        StayAwhile();
     }
 
     private void Wake()
@@ -395,8 +416,7 @@ public sealed class LyricsScreen : Window
         if ((at - _lastMouse).Length < 2) return; // Windows sends a move now and then without one.
         _lastMouse = at;
         Wake();
-        _still.Stop();
-        _still.Start();
+        StayAwhile();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -466,7 +486,9 @@ public sealed class LyricsScreen : Window
     internal void PressEffects() => _effects.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = MouseLeftButtonUpEvent });
     internal bool ControlsShown => _row.IsHitTestVisible;
     internal void RestNow() => Rest();
-    internal void WakeNow() => Wake();
+    internal void WakeNow() { Wake(); StayAwhile(); }
+    internal Rect Panel => _plate.TransformToAncestor(this).TransformBounds(new(_plate.RenderSize));
+    internal (UIElement Play, UIElement Time) Controls => (_play, _seek);
     internal SongBar SeekNow => _seek;
     internal string TimesNow => _elapsed.Text;
     internal bool MoodMoving => _mood.Moving;
