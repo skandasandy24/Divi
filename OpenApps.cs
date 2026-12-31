@@ -124,6 +124,13 @@ public static partial class OpenApps
         return AppInfo[key] = (AppWatch.Called(window.Path, Path.GetFileNameWithoutExtension(window.Path)), window.Path);
     }
 
+    /// <summary>Name and picture of a running program.</summary>
+    internal static (string Name, string Picture) Called(string path, uint process)
+    {
+        if (PackageOf(process) is { } id && NameOf(AppList + id) is { } name) return (name, AppList + id);
+        return (AppWatch.Called(path, Path.GetFileNameWithoutExtension(path)), path);
+    }
+
     // ---- Windows ------------------------------------------------------------
 
     /// <summary>Windows that belong on a taskbar, the one used last first.</summary>
@@ -151,7 +158,7 @@ public static partial class OpenApps
         return found;
     }
 
-    private static string? PackageOf(uint pid)
+    internal static string? PackageOf(uint pid)
     {
         var process = OpenProcess(0x1000, false, pid);
         if (process == IntPtr.Zero) return null;
@@ -253,8 +260,10 @@ public static partial class OpenApps
             if (((IPictures)item).GetImage(new() { Width = side, Height = side }, 4, out handle) != 0) return null;
             int got = GetObject(handle, Marshal.SizeOf<Bits>(), out Bits bits);
             if (got == 0 || bits.Pixel != 32 || bits.Data == IntPtr.Zero) return null;
-            var upsideDown = BitmapSource.Create(bits.Width, bits.Height, 96, 96, PixelFormats.Pbgra32, null, bits.Data, bits.Line * bits.Height, bits.Line);
-            var picture = new WriteableBitmap(new TransformedBitmap(upsideDown, new ScaleTransform(1, -1)));
+            var pixels = new byte[bits.Line * bits.Height];
+            Marshal.Copy(bits.Data, pixels, 0, pixels.Length);
+            var upsideDown = BitmapSource.Create(bits.Width, bits.Height, 96, 96, AppPictures.Straight(pixels) ? PixelFormats.Bgra32 : PixelFormats.Pbgra32, null, pixels, bits.Line);
+            var picture = new WriteableBitmap(new FormatConvertedBitmap(new TransformedBitmap(upsideDown, new ScaleTransform(1, -1)), PixelFormats.Pbgra32, null, 0));
             picture.Freeze();
             return picture;
         }

@@ -40,6 +40,7 @@ public sealed partial class TaskbarWindow
     private TextBlock? _date, _song, _artist, _weekday, _day;
     private StackPanel? _today;
     private Button? _clock;
+    private Button _start = new(), _bell = new();
 
     private void Build()
     {
@@ -61,20 +62,20 @@ public sealed partial class TaskbarWindow
         outline?.Freeze();
 
         _apps = Row();
-        var apps = Row(Press(new Icon("squares-four", 33), 50, "Start", () => Keys(WinKey)), SearchButton(), _apps);
+        var apps = Row(_start = Press(new Icon("squares-four", 33), 50, "Start", () => OpenBox(BoxKind.Start, () => Keys(WinKey))), SearchButton(), _apps);
         var music = new Smooth { Child = _music = Music(look) };
         _network = new Icon("wifi-high", 20);
         _sound = new Icon("speaker-high", 20);
         var caret = new Icon("caret-right", 14) { RenderTransformOrigin = new(0.5, 0.5), RenderTransform = new RotateTransform(-90) };
         // Network and sound are two buttons side by side, so only the one under the mouse lights up.
         // Both open the same Quick Settings of Windows, as they always did.
-        _caret = Press(caret, 32, "Hidden icons", HiddenIcons);
+        _caret = Press(caret, 32, "Hidden icons", () => OpenBox(BoxKind.Hidden, HiddenIcons));
         _battery = new BarBattery(_settings.TaskbarBatteryStyle);
-        _batteryButton = Press(_battery, double.NaN, "Battery", () => Keys(WinKey, A));
+        _batteryButton = Press(_battery, double.NaN, "Battery", () => OpenBox(BoxKind.Quick, () => Keys(WinKey, A)));
         _batteryButton.Padding = new(0);
         _batteryButton.Margin = new(5, 0, 3, 0);
         var status = Row(_caret, Press(_network, 36, "Network", OpenNetwork), Press(_sound, 36, "Sound", OpenSound), _batteryButton);
-        var bell = Press(new Icon("bell", 20), 40, "Notifications", OpenNotifications);
+        var bell = _bell = Press(new Icon("bell", 20), 40, "Notifications", OpenNotifications);
 
         _bar = new StackPanel
         {
@@ -213,7 +214,7 @@ public sealed partial class TaskbarWindow
 
     private Button SearchButton()
     {
-        var button = Press(new Icon("magnifying-glass", 27), 46, "Search", OpenSearch);
+        var button = Press(new Icon("magnifying-glass", 27), 46, "Search", () => OpenBox(BoxKind.Search, OpenSearch));
         button.MouseEnter += (_, _) => WatchSearch(button);
         button.PreviewMouseLeftButtonDown += (_, _) => _searchWasOpen = Environment.TickCount64 - _searchSeenAt < 300;
         return button;
@@ -577,6 +578,15 @@ public sealed partial class TaskbarWindow
     internal bool DemoAnimates;
     internal WindowAnimator? AnimatorNow => _animator;
     internal void ClickFirst() => Use(_buttons[0].Button);
+    /// <summary>Moves a made-up window with a button that is no longer on the bar.</summary>
+    internal async Task<string> ClickStale(Action rebuild)
+    {
+        var old = _buttons.Count > 0 ? _buttons[0].Button : new AppButton(new("example", null, "Example", "", []), _settings.TaskbarLook, 56);
+        rebuild();
+        await Task.Delay(400);
+        if (PresentationSource.FromVisual(old) is not null) return "still there";
+        return MoveWindow(old, new IntPtr(1), opening: true) ? "moved" : "ok";
+    }
 #else
     private const bool DemoAnimates = false;
 #endif
@@ -614,6 +624,12 @@ public sealed partial class TaskbarWindow
         PrepareAnimator();
         if (_animator is null) return false;
         if (_animator.IsMoving(window)) { _animator.Turn(window); return true; }
+        if (PresentationSource.FromVisual(button) is null)
+        {
+            // The bar was built anew since the click: the app has another button now, or none at all.
+            if (_buttons.Find(b => b.Button.Entry.Windows.Any(w => w.Handle == window)).Button is not { } now || PresentationSource.FromVisual(now) is null) return false;
+            button = now;
+        }
         var (icon, label) = button.ForAnimation();
         var (pixels, width) = WindowAnimator.Label(label, button.Entry.Name);
         double top = ((FrameworkElement)_bar.Children[0]).PointToScreen(new(0, 0)).Y;
@@ -662,6 +678,9 @@ public sealed partial class TaskbarWindow
         var menu = NewMenu();
         Item(menu, "Task Manager", () => OpenApps.Start("taskmgr.exe"));
         Item(menu, "Divi settings", _openSettings);
+        menu.Items.Add(new Separator());
+        Item(menu, _settings.DiviBoxes ? "Use Windows' own boxes" : "Use Divi's boxes", () => _settings.DiviBoxes = !_settings.DiviBoxes);
+        menu.Items.Add(new Separator());
         Item(menu, "Use the Windows taskbar", () => _settings.Taskbar = false);
         Open(menu);
     }

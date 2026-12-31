@@ -83,12 +83,13 @@ public partial class MainWindow : Window
         BuildDots();
 
         _clock.Tick += (_, _) => { UpdateClock(); WatchApps(); Repair(); };
+        SeekBar.Moved += UpdateClock;
         _mouse.Tick += (_, _) => WatchMouse();
         _collapse.Tick += (_, _) =>
         {
             // Reaching for a side slider is not leaving: stay open, and look again on the next tick.
             if (IsDemo) { _collapse.Stop(); return; } // The real mouse must not disturb the test pictures.
-            if (_open && (TimerWheel.InUse || Ribbon.InUse)) return;
+            if (_open && (TimerWheel.InUse || Ribbon.InUse || SeekBar.Held)) return;
             if (_open && (_beside || !_settings.SlidersAtEdges && (_brightnessLevel.InUse || _volumeLevel.InUse))) return;
             _collapse.Stop();
             SetOpen(_keepOpen);
@@ -261,7 +262,10 @@ public partial class MainWindow : Window
     private void UpdateLook()
     {
         byte alpha = (byte)Math.Round(255 * (1 - _settings.Transparency));
-        var plain = Frozen(Color.FromArgb(alpha, 0, 0, 0));
+        // With one transparency for both, the island is painted as the bar is, with the wallpaper's colour in it.
+        var body = _settings is { SameTransparency: true, Taskbar: true }
+            ? BarPaint.Base(_settings.Transparency, _settings is { TaskbarFull: false, TaskbarLook: TaskbarLook.Glass } ? Color.FromRgb(0x0B, 0x12, 0x16) : Colors.Black) : Colors.Black;
+        var plain = Frozen(Color.FromArgb(alpha, body.R, body.G, body.B));
         bool song = Media.Track?.Art is not null && _settings.Music;
 
         // Behind music the body lets a little more through, so the cover colours fade into the desktop.

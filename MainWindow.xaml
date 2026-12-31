@@ -299,12 +299,7 @@
                             <TextBlock x:Name="ElapsedText" FontSize="{DynamicResource TimeFont}" Foreground="#B8FFFFFF" VerticalAlignment="Center" />
                             <TextBlock x:Name="RemainingText" Grid.Column="2" FontSize="{DynamicResource TimeFont}" Foreground="#B8FFFFFF"
                                        HorizontalAlignment="Right" VerticalAlignment="Center" />
-                            <Grid x:Name="SeekBar" Grid.Column="1" Height="20" Background="Transparent" Cursor="Hand"
-                                  MouseLeftButtonDown="SeekBar_Click">
-                                <Border Height="6" CornerRadius="3" Background="#33FFFFFF" />
-                                <Border x:Name="SeekFill" Height="6" CornerRadius="3" Background="White"
-                                        HorizontalAlignment="Left" Width="0" />
-                            </Grid>
+                            <local:SongBar x:Name="SeekBar" Grid.Column="1" Height="20" />
                         </Grid>
                     </Grid>
                 </Grid>

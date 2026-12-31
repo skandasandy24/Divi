@@ -185,13 +185,12 @@ public partial class MainWindow
         Ribbon.SetToday(DateTime.Today);
 
         bool known = Media.Duration > TimeSpan.Zero;
-        var position = Media.Position;
+        var position = SeekBar.Follow(Media);
         Timeline.Visibility = known ? Visibility.Visible : Visibility.Hidden;
         if (known)
         {
             ElapsedText.Text = Format(position);
             RemainingText.Text = "-" + Format(Media.Duration - position);
-            SeekFill.Width = SeekBar.ActualWidth * (position / Media.Duration);
         }
 
         if (IsLoaded && !IsDemo && Environment.TickCount64 - _lastSlowCheck > 1000)
@@ -347,12 +346,6 @@ public partial class MainWindow
     private async void PlayPause_Click(object sender, RoutedEventArgs e) => await Media.PlayPause();
     private async void Next_Click(object sender, RoutedEventArgs e) { _skipDirection = 1; await Media.Next(); }
     private async void Previous_Click(object sender, RoutedEventArgs e) { _skipDirection = -1; await Media.Previous(); }
-
-    private async void SeekBar_Click(object sender, MouseButtonEventArgs e)
-    {
-        double part = Math.Clamp(e.GetPosition(SeekBar).X / SeekBar.ActualWidth, 0, 1);
-        await Media.Seek(Media.Duration * part);
-    }
 
     // ---- Calendar -----------------------------------------------------------
 

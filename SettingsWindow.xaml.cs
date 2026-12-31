@@ -31,6 +31,16 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.7", "31 Dec 2026",
+        [
+            "Divi's own Start, Search, hidden icons, quick settings and notifications with calendar, always in the theme, colour and transparency of your taskbar. Right click on the bar to use the ones of Windows instead",
+            "Effects button in the full screen lyrics: the words pop up one by one on a wall of lines, white on black or black on white",
+            "Sound mixer under the volume in quick settings, with the system sounds and every app",
+            "Drag the progress bar of a song on the island and in the full screen lyrics",
+            "With one transparency for both, the island has the same colour as the taskbar",
+            "Sharper app icons with smooth edges",
+            "Fixed: Divi could close by itself when an app was clicked while the taskbar was being drawn anew",
+        ]),
         new("0.16.6", "31 Dec 2026",
         [
             "Fixed: with Start or Search open, one click on an app on the Divi taskbar closes it and takes you into that app",

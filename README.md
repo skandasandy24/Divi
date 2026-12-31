@@ -8,7 +8,7 @@
 
 A small pill at the top of the screen shows the time, your music and short alerts,<br>and opens into a control center when you click it. Its own taskbar comes with it, if you like.
 
-[![Download](https://img.shields.io/badge/Download-Divi%20for%20Windows-7c3aed?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/skandasandy24/Divi/releases/download/v0.16.6/Divi-0.16.6.zip)
+[![Download](https://img.shields.io/badge/Download-Divi%20for%20Windows-7c3aed?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/skandasandy24/Divi/releases/download/v0.16.7/Divi-0.16.7.zip)
 &nbsp;
 [![Latest release](https://img.shields.io/github/v/release/skandasandy24/Divi?style=for-the-badge&label=latest&color=1f2937)](../../releases/latest)
 
@@ -83,6 +83,8 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 **Music**
 - A big cover with its colours moving behind it, playback buttons and bars that follow the sound
 - Lyrics in English letters, in the island or full screen with the cover softly behind them
+- An effects button in the full screen lyrics: the words pop up one by one on a wall of lines, white on black or black on white
+- Drag the progress bar to move in the song
 
 **Taskbar**
 - Four looks: Glass, Notch, Facet and Trio
@@ -91,8 +93,8 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 - Full width from edge to edge: opaque, translucent or transparent
 - One transparency slider from solid black to glass in the colour of your wallpaper. A switch keeps it the same as the island's
 - Battery in five styles, and switches for the media player, time and date
-- The first button opens the Windows Start menu, the magnifying glass next to it Windows Search
-- The arrow opens the hidden icons of other programs; Wi-Fi, sound, battery, clock and bell open the Windows panels
+- Its own Start, Search, hidden icons, quick settings and notifications with calendar, in the theme, colour and transparency of the bar. Right-click the bar to use the ones of Windows instead
+- A sound mixer under the volume in quick settings, with the system sounds and every app
 - Point at an open app to see its windows side by side, live. Click one to go to it, or close it with its X
 - Click the song cover to open the music page, or switch the island off and use only the taskbar
 - Over a fullscreen app or game, the Windows key and search still bring the taskbar up
@@ -104,7 +106,7 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 
 ## Download
 
-1. **[Download Divi for Windows](https://github.com/skandasandy24/Divi/releases/download/v0.16.6/Divi-0.16.6.zip)** (a ZIP file).
+1. **[Download Divi for Windows](https://github.com/skandasandy24/Divi/releases/download/v0.16.7/Divi-0.16.7.zip)** (a ZIP file).
 2. Right-click the ZIP and choose **Extract All**.
 3. Open `Divi.exe` in the new folder. Nothing needs to be installed.
 
@@ -118,7 +120,7 @@ Divi tells you when a new version is out. Settings, General, **Updates** has but
 
 ## Privacy
 
-Divi has no account, no tracking and no server of its own. Settings stay in `%APPDATA%\Divi`. Integrations are off until you turn them on and never show what people or agents write.
+Divi has no account, no tracking and no server of its own. Settings stay in `%APPDATA%\Divi`. Integrations are off until you turn them on and never show what people or agents write. The notifications box shows the notifications Windows has, on your PC only: nothing of them is saved or sent.
 
 Once a day Divi asks GitHub whether there is a new version. Nothing about you is sent, and a switch under Updates turns it off. Everything else that goes online is off until you turn it on: Discord, to ask for permission; lyrics, which are looked up on lrclib.net by song and artist; and HD covers, which are looked up on Apple's iTunes search the same way. With Claude Code turned on, the usage page also has Claude Code look up its own limits. Divi never sees that sign-in.
 
@@ -132,4 +134,4 @@ To make the single-file `Divi.exe` that goes in the ZIP:
 
     dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
 
-Uses Phosphor Icons, see `THIRD-PARTY.txt`.
+Uses Phosphor Icons and the Jost font, see `THIRD-PARTY.txt`.

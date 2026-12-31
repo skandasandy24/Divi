@@ -21,6 +21,8 @@ internal sealed class GlassPane : IDisposable
     private readonly DesktopWindowTarget _target;
     private readonly SpriteVisual _glass;
     private readonly CompositionRoundedRectangleGeometry _shape;
+    private readonly ContainerVisual _all;
+    private readonly List<Piece> _pieces = [];
 
     private GlassPane()
     {
@@ -44,7 +46,9 @@ internal sealed class GlassPane : IDisposable
         _glass.Brush = _compositor.CreateHostBackdropBrush();
         _shape = _compositor.CreateRoundedRectangleGeometry();
         _glass.Clip = _compositor.CreateGeometricClip(_shape);
-        _target.Root = _glass;
+        _all = _compositor.CreateContainerVisual();
+        _all.Children.InsertAtTop(_glass);
+        _target.Root = _all;
     }
 
     /// <summary>Null on a Windows that cannot do this. The bar is then only tinted.</summary>
@@ -57,15 +61,65 @@ internal sealed class GlassPane : IDisposable
 
     /// <param name="area">The whole bar window, in screen pixels.</param>
     /// <param name="bar">The bar inside it, also in pixels.</param>
+    /// <param name="radius">In pixels. Without one, the ends are fully round.</param>
     /// <param name="square">Square corners, for a strip from edge to edge.</param>
-    public void Place(IntPtr below, Int32Rect area, Rect bar, bool square = false)
+    public void Place(IntPtr below, Int32Rect area, Rect bar, bool square = false, double? radius = null)
     {
         SetWindowPos(_window, below, area.X, area.Y, area.Width, area.Height, 0x0010 | 0x0040);
         _glass.Size = new(area.Width, area.Height);
         // A hair smaller, so the line around the bar covers its edge.
         _shape.Offset = new((float)bar.X + 0.5f, (float)bar.Y + 0.5f);
         _shape.Size = new(Math.Max(0, (float)bar.Width - 1), Math.Max(0, (float)bar.Height - 1));
-        _shape.CornerRadius = new(square ? 0 : (float)bar.Height / 2);
+        _shape.CornerRadius = new(square ? 0 : (float)(radius ?? bar.Height / 2));
+    }
+
+    /// <param name="Cut">Instead of round corners: how much is cut off at the top left and bottom right, in pixels. The other two lose less.</param>
+    /// <param name="Seen">How much of it is there, 0 to 1. It comes and goes together with the box in front of it.</param>
+    internal readonly record struct Spot(Rect Box, double Radius, bool Cut, double Seen = 1);
+
+    private sealed record Piece(ContainerVisual Frame, SpriteVisual Glass, CompositionRoundedRectangleGeometry Shape, CompositionRectangleGeometry Turned, CompositionGeometricClip Corners);
+
+    private (IntPtr, Int32Rect) _at;
+
+    /// <summary>Several pieces of glass in one window, for the boxes.</summary>
+    public void Place(IntPtr below, Int32Rect area, IReadOnlyList<Spot> spots)
+    {
+        if (_at != (below, area)) SetWindowPos(_window, below, area.X, area.Y, area.Width, area.Height, 0x0010 | 0x0040);
+        _at = (below, area);
+        _glass.Size = default;
+        while (_pieces.Count < spots.Count)
+        {
+            var frame = _compositor.CreateContainerVisual();
+            var glass = _compositor.CreateSpriteVisual();
+            glass.Brush = _compositor.CreateHostBackdropBrush();
+            var shape = _compositor.CreateRoundedRectangleGeometry();
+            glass.Clip = _compositor.CreateGeometricClip(shape);
+            var turned = _compositor.CreateRectangleGeometry();
+            var corners = _compositor.CreateGeometricClip(turned);
+            frame.Children.InsertAtTop(glass);
+            _all.Children.InsertAtTop(frame);
+            _pieces.Add(new(frame, glass, shape, turned, corners));
+        }
+        for (int i = 0; i < _pieces.Count; i++)
+        {
+            var piece = _pieces[i];
+            piece.Frame.IsVisible = i < spots.Count;
+            if (i >= spots.Count) continue;
+            var (box, radius, cut, seen) = spots[i];
+            piece.Frame.Opacity = (float)Math.Clamp(seen, 0, 1);
+            float w = Math.Max(0, (float)box.Width - 1), h = Math.Max(0, (float)box.Height - 1);
+            piece.Frame.Offset = new((float)box.X + 0.5f, (float)box.Y + 0.5f, 0);
+            piece.Frame.Size = piece.Glass.Size = piece.Shape.Size = new(w, h);
+            piece.Shape.CornerRadius = new(cut ? 0 : (float)radius);
+            if (!cut) { piece.Frame.Clip = null; continue; }
+            // A rectangle standing on its corner takes the four corners off.
+            float half = (w + h) / (2 * MathF.Sqrt(2)), more = half - (float)radius / MathF.Sqrt(2), less = half - (float)radius * 0.45f / MathF.Sqrt(2);
+            piece.Turned.Size = new(more * 2, less * 2);
+            piece.Turned.Offset = new(w / 2 - more, h / 2 - less);
+            piece.Corners.CenterPoint = new(w / 2, h / 2);
+            piece.Corners.RotationAngleInDegrees = 45;
+            piece.Frame.Clip = piece.Corners;
+        }
     }
 
     public void Hide() => ShowWindow(_window, 0);

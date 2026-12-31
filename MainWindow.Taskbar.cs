@@ -16,7 +16,7 @@ public partial class MainWindow
             CloseTaskbar();
             return;
         }
-        _taskbar = new TaskbarWindow(_settings, Media, Audio, OpenSettings) { OpenMusic = OpenMusic };
+        _taskbar = new TaskbarWindow(_settings, Media, Audio, OpenSettings) { OpenMusic = OpenMusic, Brightness = Brightness };
         _taskbar.Show();
     }
 

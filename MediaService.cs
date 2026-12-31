@@ -57,6 +57,14 @@ public sealed class MediaService(Dispatcher ui)
 
     public async Task Seek(TimeSpan to)
     {
+#if DEBUG
+        if (DemoSeeks is { } seeks)
+        {
+            seeks.Add(to);
+            await Task.Delay(120); // As long as a player takes to answer.
+        }
+        else
+#endif
         if (!await Send(s => s.TryChangePlaybackPositionAsync(to.Ticks).AsTask())) return;
         // Players can take seconds to report the new position, so show it right away.
         _position = to;
@@ -199,6 +207,9 @@ public sealed class MediaService(Dispatcher ui)
     }
 
 #if DEBUG
+    /// <summary>For tests: jumps of the example song are noted here, and no player is asked.</summary>
+    internal List<TimeSpan>? DemoSeeks;
+
     public void ClearDemo()
     {
         Track = null;

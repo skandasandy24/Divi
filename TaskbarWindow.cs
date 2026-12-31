@@ -64,6 +64,7 @@ public sealed partial class TaskbarWindow : Window
         _soon.Tick += (_, _) => { _soon.Stop(); ReadApps(); };
         _stage.LayoutUpdated += (_, _) => { Fit(); PlaceGlass(); };
         _stage.MouseRightButtonUp += (_, _) => BarMenu();
+        PreviewMouseDown += (_, _) => Boxes?.Remember();
         _settings.PropertyChanged += OnSetting;
         _media.Changed += ShowSong;
         _audio.VolumeChanged += ShowSound;
@@ -103,11 +104,13 @@ public sealed partial class TaskbarWindow : Window
         WatchFront();
         PrepareAnimator();
         SlideTo(0);
+        Boxes = new(_settings, _media, _audio, Brightness, _handle, SpotOf, BarTop, keys: true) { WindowsHidden = HiddenIcons };
     }
 
     private void End()
     {
         _closing = true;
+        Boxes?.Dispose();
         _watch.Stop();
         _soon.Stop();
         CompositionTarget.Rendering -= OnFrame;
@@ -313,6 +316,9 @@ public sealed partial class TaskbarWindow : Window
         if (windowsOpen && !_overFull) Native.PutOnTop(_handle);
         _overFull = windowsOpen;
         SlideTo((_full is null || windowsOpen) && !LyricsScreen.InFront && Wanted() ? 0 : 1);
+        // A game or a film keeps the keys of Windows as they are.
+        if (Boxes is { Now: null }) Boxes.Remember();
+        Boxes?.Listen(_full is null && !LyricsScreen.InFront);
         KeepOnTop();
         if (++_ticks % (_settings.TaskbarAutoHide ? 12 : 4) == 0) ReadApps(); // In case Windows kept something to itself.
     }
@@ -346,7 +352,7 @@ public sealed partial class TaskbarWindow : Window
     {
         if (!_settings.TaskbarAutoHide) return true;
         bool shown = _slide.Target == 0;
-        bool needed = _dragging is not null || _menu?.IsOpen == true || _opening || _previews?.Busy == true || IsPanel(Native.GetForegroundWindow());
+        bool needed = _dragging is not null || _menu?.IsOpen == true || _opening || _previews?.Busy == true || Boxes?.Now is not null || IsPanel(Native.GetForegroundWindow());
         if (Native.GetCursorPos(out var at))
         {
             var dpi = VisualTreeHelper.GetDpi(this);
@@ -454,6 +460,29 @@ public sealed partial class TaskbarWindow : Window
     }
 
     // The panels of Windows. Windows 10 has others than Windows 11, and other keys for them.
+    private void OpenBox(BoxKind kind, Action windows)
+    {
+        _previews?.Leave(now: true);
+        if (Boxes is { On: true } boxes) boxes.Toggle(kind); else windows();
+    }
+
+    internal Boxes? Boxes { get; private set; }
+    internal BrightnessService? Brightness { get; init; }
+
+    private double BarTop() => ((FrameworkElement)_bar.Children[^1]).PointToScreen(new(0, 0)).Y / VisualTreeHelper.GetDpi(this).DpiScaleY;
+
+    /// <summary>Where on the bar a box belongs. Start and Search stand over the middle of the bar, or at the left with the apps there.</summary>
+    private Rect SpotOf(BoxKind kind)
+    {
+        UpdateLayout(); // Its theme may have changed a moment ago.
+        FrameworkElement on = kind switch { BoxKind.Hidden => _caret!, BoxKind.Quick => _network, BoxKind.News => _bell, _ => _settings.TaskbarLeft ? _start : _bar };
+        if (!on.IsVisible) on = _bar;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var at = on.PointToScreen(new(0, 0));
+        var end = on.PointToScreen(new(on.ActualWidth, on.ActualHeight));
+        return new(at.X / dpi.DpiScaleX, at.Y / dpi.DpiScaleY, (end.X - at.X) / dpi.DpiScaleX, (end.Y - at.Y) / dpi.DpiScaleY);
+    }
+
     private async void OpenSearch()
     {
         if (_searching) return;
@@ -492,10 +521,11 @@ public sealed partial class TaskbarWindow : Window
     /// <summary>The app last used, whatever panel is in front of it now.</summary>
     private IntPtr _lastApp;
 
-    private static void OpenNotifications() { if (Windows10.Here) Keys(WinKey, A); else Keys(WinKey, N); }
-    private static void OpenCalendar() { if (Windows10.Here) Keys(WinKey, Alt, D); else Keys(WinKey, N); }
-    private static void OpenNetwork() { if (Windows10.Here) QuickControls.Open("ms-availablenetworks:"); else Keys(WinKey, A); }
-    private async void OpenSound()
+    private void OpenNotifications() => OpenBox(BoxKind.News, () => { if (Windows10.Here) Keys(WinKey, A); else Keys(WinKey, N); });
+    private void OpenCalendar() => OpenBox(BoxKind.News, () => { if (Windows10.Here) Keys(WinKey, Alt, D); else Keys(WinKey, N); });
+    private void OpenNetwork() => OpenBox(BoxKind.Quick, () => { if (Windows10.Here) QuickControls.Open("ms-availablenetworks:"); else Keys(WinKey, A); });
+    private void OpenSound() => OpenBox(BoxKind.Quick, OpenWindowsSound);
+    private async void OpenWindowsSound()
     {
         if (!Windows10.Here) { Keys(WinKey, A); return; }
         var at = _sound.PointToScreen(new(_sound.ActualWidth / 2, 0));

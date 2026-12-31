@@ -13,8 +13,10 @@ public sealed class MonthGrid : FrameworkElement
     private static readonly FontFamily Family = new("Segoe UI Variable Display, Segoe UI");
     private static readonly Typeface Strong = new(Family, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
     private static readonly Typeface Usual = new(Family, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
-    private static readonly Color OrangeColor = Color.FromRgb(0xFF, 0xB3, 0x40);
-    private static readonly Brush Orange = Frozen(new SolidColorBrush(OrangeColor)), OrangeLight = Light(OrangeColor), WhiteLight = Light(Colors.White);
+    private static readonly Brush WhiteLight = Light(Colors.White);
+    private Brush Orange = Frozen(new SolidColorBrush(Color.FromRgb(0xFF, 0xB3, 0x40))), OrangeLight = Light(Color.FromRgb(0xFF, 0xB3, 0x40));
+    /// <summary>The colour of today, orange unless told otherwise.</summary>
+    public Color Accent { set { (Orange, OrangeLight) = (Frozen(new SolidColorBrush(value)), Light(value)); InvalidateVisual(); } }
 
     /// <summary>How far the new month still has to slide.</summary>
     private readonly Spring _slide = new(0, 0.3, 0);

@@ -13,6 +13,17 @@ internal static class AppPictures
     /// <summary>A picture that fills less than this of its place is enlarged.</summary>
     private const double Least = 0.7;
 
+    /// <summary>
+    /// Whether the colours still have their full strength where the picture is half see-through. Windows gives icons like that
+    /// and other pictures the other way, without saying which. Taken for the wrong one, every soft edge gets a bright, jagged rim.
+    /// </summary>
+    public static bool Straight(byte[] pixels)
+    {
+        for (int i = 0; i + 3 < pixels.Length; i += 4)
+            if (pixels[i + 3] is > 0 and var a && (pixels[i] > a + 1 || pixels[i + 1] > a + 1 || pixels[i + 2] > a + 1)) return true;
+        return false;
+    }
+
     private static byte[] Pixels(BitmapSource picture)
     {
         var pixels = new byte[picture.PixelWidth * picture.PixelHeight * 4];

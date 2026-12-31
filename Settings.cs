@@ -87,6 +87,8 @@ public sealed class Settings : INotifyPropertyChanged
     public bool LyricsShown { get; set => Set(ref field, value); }
     /// <summary>Lyrics in the song's own script instead of English letters.</summary>
     public bool LyricsOriginal { get; set => Set(ref field, value); }
+    /// <summary>The look of the lyrics on the whole screen.</summary>
+    public LyricsEffect LyricsEffect { get; set => Set(ref field, Enum.IsDefined(value) ? value : LyricsEffect.None); }
     public bool Calendar { get; set => Set(ref field, value); } = true;
     public bool Timer { get; set => Set(ref field, value); } = true;
     public bool TimerSound { get; set => Set(ref field, value); } = true;
@@ -157,6 +159,12 @@ public sealed class Settings : INotifyPropertyChanged
     }
     /// <summary>What the full-width strip is made of.</summary>
     public TaskbarBackground TaskbarBackground { get; set => Set(ref field, Enum.IsDefined(value) ? value : TaskbarBackground.Translucent); } = TaskbarBackground.Translucent;
+
+    // Boxes: Start, Search, hidden icons, quick settings and notifications
+    /// <summary>Divi's own boxes instead of the ones from Windows.</summary>
+    public bool DiviBoxes { get; set => Set(ref field, value); } = true;
+    /// <summary>Apps pinned in Divi's Start. Null while Windows' own pins are used.</summary>
+    public List<string>? StartPins { get; set => Set(ref field, value); }
 
     // General
     /// <summary>Look for a new version on GitHub once a day, and say so.</summary>

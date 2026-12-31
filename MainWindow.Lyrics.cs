@@ -154,7 +154,7 @@ public partial class MainWindow
     internal void OpenLyricsScreen()
     {
         if (_screen is not null) { _screen.Activate(); return; }
-        var screen = _screen = new LyricsScreen(Media);
+        var screen = _screen = new LyricsScreen(Media, _settings);
         screen.Front += front =>
         {
             _screenInFront = front;

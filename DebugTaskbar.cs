@@ -637,6 +637,9 @@ internal static class DebugTaskbar
         mouse_event(right ? 0x10u : 0x04u, 0, 0, 0, 0);
     }
 
+    internal static void Wheel(int by) => mouse_event(0x800, 0, 0, by, 0);
+    internal static void Click() { mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0); }
+
     internal static void Keys(params byte[] keys)
     {
         foreach (byte key in keys) keybd_event(key, 0, 0, 0);
