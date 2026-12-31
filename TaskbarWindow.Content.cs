@@ -371,7 +371,7 @@ public sealed partial class TaskbarWindow
                 var before = at < _buttons.Count ? _buttons[at].Room : null;
                 var button = new AppButton(app, _settings.TaskbarLook, Body);
                 button.Clicked += b => { _previews?.Leave(); Use(b); };
-                button.MiddleClicked += b => { _previews?.Leave(); OpenApps.Launch(b.Entry); };
+                button.MiddleClicked += b => { _previews?.Leave(); PastPanel(IntPtr.Zero, _ => OpenApps.Launch(b.Entry)); };
                 button.MenuWanted += b => { _previews?.Leave(now: true); AppMenu(b); };
                 button.DragStarted += b => { _previews?.Leave(now: true); StartDrag(b); };
                 button.MouseEnter += (_, _) => { if (CanPreview) Previews.Point(button); };
@@ -511,19 +511,65 @@ public sealed partial class TaskbarWindow
         () => ((FrameworkElement)_bar.Children[^1]).PointToScreen(new(0, 0)).Y / VisualTreeHelper.GetDpi(this).DpiScaleY,
         _seen.IndexOf, UseWindow);
     private readonly List<IntPtr> _seen = []; // Open windows in the order they came.
-    private bool CanPreview => _settings.TaskbarPreviews && !_closing && _dragging is null && _menu?.IsOpen != true && _slide.Target == 0;
+    /// <summary>Not while Start or Search is open: they lie over the pictures, seen or not, and would get the click.</summary>
+    private bool CanPreview => _settings.TaskbarPreviews && !_closing && _dragging is null && _menu?.IsOpen != true && _slide.Target == 0 && !WindowsSearch.PanelInFront;
 
     /// <summary>A click on the picture of one window goes to that window.</summary>
-    private void UseWindow(AppButton button, IntPtr window)
+    private void UseWindow(AppButton button, IntPtr window) => PastPanel(window, _ =>
     {
         if (!OpenApps.IsAway(window) || _settings.WindowAnimation == WindowAnimation.Off || !SystemParameters.ClientAreaAnimation || !MoveWindow(button, window, opening: true)) OpenApps.Activate(window);
         _soon.Start();
+    });
+
+    private void Use(AppButton button) => PastPanel(button.Entry.Windows.Count > 0 ? button.Entry.Windows[0].Handle : IntPtr.Zero, front =>
+    {
+        if (!Animate(button, front)) OpenApps.Switch(button.Entry, front);
+        _soon.Start();
+    });
+
+    private (IntPtr Window, Action<IntPtr> Work)? _afterPanel;
+    private int _holding;
+
+    /// <summary>
+    /// While Start, Search or another panel is in front, Windows doesn't let an app come forward. The panel closes first,
+    /// then the click does its work. Clicked again meanwhile, the last click counts.
+    /// </summary>
+    /// <param name="window">The window the click leads to, none for an app that isn't open.</param>
+    /// <param name="work">Gets the window in front. After a panel that is none, so the app used before it comes back and isn't put away.</param>
+    private async void PastPanel(IntPtr window, Action<IntPtr> work)
+    {
+        _holding++;
+        if (_afterPanel is not null) { _afterPanel = (window, work); return; }
+        if (!WindowsSearch.PanelInFront) { work(Native.GetForegroundWindow()); return; }
+        _afterPanel = (window, work);
+        var before = _lastApp;
+        try
+        {
+            await Task.Run(() => WindowsSearch.Close(window != IntPtr.Zero && !OpenApps.IsAway(window) ? window : _handle));
+            // Windows is between two windows for a moment, before it goes back to the app used last.
+            for (int i = 0; i < 15 && (Native.GetForegroundWindow() == IntPtr.Zero || WindowsSearch.PanelInFront); i++) await Task.Delay(20);
+        }
+        finally { ((window, work), _afterPanel) = (_afterPanel.Value, null); }
+        if (_closing) return;
+        work(IntPtr.Zero);
+        if (window != IntPtr.Zero) await Hold(window, before);
     }
 
-    private void Use(AppButton button)
+    /// <summary>
+    /// The end of a panel brings the app used before it back to the front, sometimes only after the click has done its work.
+    /// The chosen window then comes forward again. Anything else that comes to the front was the user's wish and stays.
+    /// </summary>
+    private async Task Hold(IntPtr window, IntPtr before)
     {
-        if (!Animate(button, Native.GetForegroundWindow())) OpenApps.Switch(button.Entry, Native.GetForegroundWindow());
-        _soon.Start();
+        int mine = _holding;
+        for (long end = Environment.TickCount64 + 1000; Environment.TickCount64 < end && mine == _holding && !_closing;)
+        {
+            await Task.Delay(30);
+            var front = Native.GetForegroundWindow();
+            if (front == window || OpenApps.IsAway(window)) continue; // There, or still on its way out of its icon.
+            if (front != IntPtr.Zero && front != before && front != _handle && !WindowsSearch.PanelInFront) return;
+            OpenApps.Activate(window);
+        }
     }
 
     private WindowAnimator? _animator;

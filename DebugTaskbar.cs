@@ -597,7 +597,7 @@ internal static class DebugTaskbar
         return found;
     }
 
-    private static async Task Hover(FrameworkElement target)
+    internal static async Task Hover(FrameworkElement target)
     {
         var middle = target.PointToScreen(new(target.ActualWidth / 2, target.ActualHeight / 2));
         SetCursorPos((int)middle.X, (int)middle.Y);
@@ -627,7 +627,7 @@ internal static class DebugTaskbar
         picture.Save(file);
     }
 
-    private static async Task Press(FrameworkElement target, bool right)
+    internal static async Task Press(FrameworkElement target, bool right)
     {
         var middle = target.PointToScreen(new(target.ActualWidth / 2, target.ActualHeight / 2));
         SetCursorPos((int)middle.X, (int)middle.Y);
@@ -637,7 +637,7 @@ internal static class DebugTaskbar
         mouse_event(right ? 0x10u : 0x04u, 0, 0, 0, 0);
     }
 
-    private static void Keys(params byte[] keys)
+    internal static void Keys(params byte[] keys)
     {
         foreach (byte key in keys) keybd_event(key, 0, 0, 0);
         foreach (byte key in keys.Reverse()) keybd_event(key, 0, 2, 0);

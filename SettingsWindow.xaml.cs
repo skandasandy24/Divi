@@ -31,6 +31,10 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.6", "31 Dec 2026",
+        [
+            "Fixed: with Start or Search open, one click on an app on the Divi taskbar closes it and takes you into that app",
+        ]),
         new("0.16.5", "27 Dec 2026",
         [
             "Search button on the taskbar: the magnifying glass next to Start opens Windows Search",

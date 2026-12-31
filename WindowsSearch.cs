@@ -43,6 +43,9 @@ internal static class WindowsSearch
 
     public static bool IsOpen() => Try(() => Button("SearchButton") is { } button && IsOn(button));
 
+    /// <summary>Start, Search or another panel of Windows has the keyboard now, seen or unseen.</summary>
+    public static bool PanelInFront => IsPanel(Native.GetForegroundWindow());
+
     /// <summary>Closes Search as Esc does. By its button, Windows would leave it in front unseen, and the keyboard would go nowhere.</summary>
     /// <param name="app">What was in front before Search. It gets the keyboard back.</param>
     public static bool Close(IntPtr app) => Try(() => Leave(app));
