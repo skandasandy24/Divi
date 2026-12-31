@@ -567,7 +567,7 @@ public sealed partial class TaskbarWindow : Window
         {
             if (_closing || thing != 0 || AppWatch.ClassOf(window) != "TopLevelWindowForOverflowXamlIsland") return;
             _overflow = window;
-            if (hidden && _unseen != window) Unsee(window); // The first time, Windows makes it just now.
+            if (hidden && _unseen != window) Unsee(window, through: true); // The first time, Windows makes it just now.
             PlaceOverflow(window);
             if (!hidden && IsWindowVisible(window) && InPlace(window)) Reveal();
 #if DEBUG

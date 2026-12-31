@@ -31,6 +31,9 @@ internal sealed partial class BoxWindow : Window
     /// <summary>Whether the sounds of the single apps are shown.</summary>
     public bool Mixer { get; private set; }
     public bool MenuOpen { get; private set; }
+    /// <summary>A program shows the menu of its hidden icon: the box waits below it, although the keyboard is there.</summary>
+    public bool Waiting { get; private set; }
+    private ContextMenu? _menu;
     internal FrameworkElement Body => _body;
     internal BoxLook Look => _look;
 
@@ -52,7 +55,7 @@ internal sealed partial class BoxWindow : Window
         Build();
         Place();
         _settings.PropertyChanged += OnSetting;
-        Deactivated += (_, _) => { if (!_demo && !_ending && !MenuOpen) _boxes.Left(this); };
+        Deactivated += (_, _) => { if (!_demo && !_ending && !MenuOpen && !Waiting) _boxes.Left(this); };
         SourceInitialized += (_, _) => _handle = new WindowInteropHelper(this).Handle;
         Closed += (_, _) => { _settings.PropertyChanged -= OnSetting; LeaveAll(); CompositionTarget.Rendering -= OnFrame; _glass?.Dispose(); _glass = null; };
         LayoutUpdated += (_, _) => PlaceGlass();
@@ -214,6 +217,7 @@ internal sealed partial class BoxWindow : Window
     public void End(bool now)
     {
         _ending = true;
+        if (_menu is not null) _menu.IsOpen = false;
         IsHitTestVisible = false;
         if (now || !SystemParameters.ClientAreaAnimation) { Close(); return; }
         FollowGlass(); // It goes together with the box.
@@ -265,7 +269,8 @@ internal sealed partial class BoxWindow : Window
             menu.Items.Add(item);
         }
         MenuOpen = true;
-        menu.Closed += (_, _) => MenuOpen = false;
+        _menu = menu;
+        menu.Closed += (_, _) => { if (_menu == menu) MenuOpen = false; }; // Not when the next one is there already.
         menu.IsOpen = true;
     }
 
@@ -278,6 +283,6 @@ internal sealed partial class BoxWindow : Window
     private void Open(Found what)
     {
         _boxes.Close();
-        if (!_demo) OpenApps.Start(what.Open);
+        if (!_demo && !BoxData.Demo) OpenApps.Start(what.Open);
     }
 }

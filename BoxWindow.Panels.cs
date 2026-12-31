@@ -28,6 +28,9 @@ internal sealed partial class BoxWindow
         return [new StackPanel { Children = { _look.Heading("Hidden icons"), grid } }];
     }
 
+    /// <summary>With example data nothing real is opened or ended.</summary>
+    private bool Pretend => _demo || BoxData.Demo;
+
     private Button HiddenTile(HiddenApp app)
     {
         FrameworkElement picture = BoxLook.Picture(app.Look == "" && app.Picture is null ? app.Path : app.Look, 24, app.Picture);
@@ -41,7 +44,7 @@ internal sealed partial class BoxWindow
     /// <summary>What a click on such an icon nearly always does: the program comes to the front. One that has nothing to open shows its menu.</summary>
     private async Task Use(HiddenApp app)
     {
-        if (_demo) return;
+        if (Pretend) return;
         var open = OpenApps.Read([]).FirstOrDefault(a => a.Windows.Any(w => OpenApps.Stable(w.Path).Equals(OpenApps.Stable(app.Path), StringComparison.OrdinalIgnoreCase)));
         if (open is not null) { _boxes.Close(); OpenApps.Activate(open.Windows[0].Handle); return; }
         if (await WayIn(app) is { } way) { if (!_ending) Open(new("", "", way)); }
@@ -72,7 +75,7 @@ internal sealed partial class BoxWindow
     private void HiddenMenu(HiddenApp app)
     {
         var items = new List<(string, Action?)> { ("Open", () => _ = Use(app)) };
-        if (OpenApps.PackageOf(app.Process) is null) items.Add(("Open file location", () => { _boxes.Close(); if (!_demo) OpenApps.ShowFile(app.Path); }));
+        if (OpenApps.PackageOf(app.Process) is null) items.Add(("Open file location", () => { _boxes.Close(); if (!Pretend) OpenApps.ShowFile(app.Path); }));
         if (!IsPart(app))
         {
             string pin = OpenApps.PinFor(app);
@@ -82,20 +85,45 @@ internal sealed partial class BoxWindow
         if (!Windows10.Here && _boxes.OwnMenu is { } own)
             items.Add(("App's own menu", async () =>
             {
-                if (_demo) return;
-                _boxes.Close(now: true);
-                await own(app);
+                if (!Pretend) await OwnMenu(app, own);
             }));
         items.Add(("", null));
         items.Add(("End task", async () =>
         {
-            if (_demo) return;
+            if (Pretend) return;
             bool ended = await OpenApps.End(app);
             if (_ending) return;
             if (ended) { Build(); Place(); UpdateLayout(); PlaceGlass(); }
             else Menu(($"Windows doesn't let Divi end {app.Name}", null));
         }));
         Menu([.. items]);
+    }
+
+    /// <summary>The box stays below the program's menu, as in Windows, until something in the menu opens a window.</summary>
+    private async Task OwnMenu(HiddenApp app, Func<HiddenApp, Task<MenuEnd>> own)
+    {
+        var before = Windows().Where(w => !OpenApps.IsAway(w.Handle)).Select(w => w.Handle).ToHashSet();
+        Waiting = true;
+        MenuEnd end;
+        try
+        {
+            end = await own(app);
+            if (_ending) return;
+            for (int i = 0; i < 15 && end.Chosen; i++)
+            {
+                var front = Native.GetForegroundWindow();
+                if (Windows().Find(w => w.Handle == front) is { } window && (!before.Contains(front) || front != end.Front && Same(window.Path))) { _boxes.Close(); return; }
+                await Task.Delay(100);
+                if (_ending) return;
+            }
+        }
+        finally { Waiting = false; }
+        if (MenuOpen) return; // The next icon has its turn already.
+        _boxes.Return(this);
+        if (!end.Came) Menu(($"{app.Name} shows no menu", null));
+
+        static List<OpenWindow> Windows() => OpenApps.Read([]).SelectMany(a => a.Windows).ToList();
+        bool Same(string path) => OpenApps.Stable(path).Equals(OpenApps.Stable(app.Path), StringComparison.OrdinalIgnoreCase);
     }
 
     // ---- Quick settings -----------------------------------------------------

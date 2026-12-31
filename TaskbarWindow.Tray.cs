@@ -12,11 +12,13 @@ public sealed partial class TaskbarWindow
     /// Only Windows can ask a program for that menu. So its box opens where nobody sees it, the icon in it gets the
     /// keyboard and the menu key, and the box goes again once the menu is done.
     /// </summary>
-    /// <returns>False when the program shows nothing.</returns>
-    internal async Task<bool> OwnMenu(HiddenApp app)
+    internal async Task<MenuEnd> OwnMenu(HiddenApp app)
     {
-        if (_opening || _closing || Windows10.Here) return false;
+        for (int i = 0; i < 30 && _opening; i++) await Task.Delay(50); // The one before is just being put away.
+        if (_opening || _closing || Windows10.Here) return default;
         _opening = true;
+        bool over = false, chosen = false, left = false;
+        IntPtr front = IntPtr.Zero;
         IntPtr menu = IntPtr.Zero;
         try
         {
@@ -24,14 +26,14 @@ public sealed partial class TaskbarWindow
             // Some programs keep the keyboard after their last menu, in a window that nobody sees.
             Native.SetForegroundWindow(_handle);
             await Leave(box);
-            Unsee(box);
+            Unsee(box, through: true);
             WatchOverflow(box, hidden: true);
-            for (int attempt = 0; attempt < 2 && menu == IntPtr.Zero && !_closing; attempt++)
+            for (int attempt = 0; attempt < 3 && menu == IntPtr.Zero && !_closing; attempt++)
             {
                 if (!await PressArrow()) continue;
-                for (int i = 0; i < 20 && (box = FindWindow(OverflowClass, null)) == IntPtr.Zero | !IsWindowVisible(box); i++) await Task.Delay(25);
-                if (box == IntPtr.Zero) continue;
-                Unsee(box);
+                for (int i = 0; i < 14 && (box = FindWindow(OverflowClass, null)) == IntPtr.Zero | !IsWindowVisible(box); i++) await Task.Delay(25);
+                if (box == IntPtr.Zero || !IsWindowVisible(box)) continue; // It was open for Windows, and is closed now. The next press opens it.
+                Unsee(box, through: true);
                 PlaceOverflow(box);
                 bool there = false;
                 for (int i = 0; i < 8 && !there; i++) { await Task.Delay(40); there = await Task.Run(() => FocusIcon(box, app)); }
@@ -47,23 +49,36 @@ public sealed partial class TaskbarWindow
 #endif
                 if (menu == IntPtr.Zero) { Keys(Escape); await Task.Delay(200); }
             }
+            front = Native.GetForegroundWindow();
+            foreach (int key in (int[])[Escape, Enter]) Native.GetAsyncKeyState(key); // Forgets what was pressed before.
             // The box stays unseen as long as the menu is there: some menus close with it.
-            while (menu != IntPtr.Zero && !_closing && IsWindowVisible(box) && IsWindowVisible(menu) && (Native.GetForegroundWindow() == box || Front(app.Path))) await Task.Delay(60);
+            while (menu != IntPtr.Zero && !_closing && IsWindowVisible(box) && IsWindowVisible(menu) && (Native.GetForegroundWindow() == box || Front(app.Path)))
+            {
+                // Where the mouse is when the menu goes tells whether something in it was clicked.
+                over = Native.GetCursorPos(out var at) && Native.RootAt(at.X, at.Y) is var under && (under == menu || AppWatch.ClassOf(under) == "#32768");
+                left |= Native.GetAsyncKeyState(Escape) != 0;
+                chosen |= Native.GetAsyncKeyState(Enter) != 0;
+                await Task.Delay(40);
+            }
+            left |= Native.GetAsyncKeyState(Escape) != 0; // The key that closed it just now.
+            chosen |= Native.GetAsyncKeyState(Enter) != 0;
         }
         finally
         {
             var box = FindWindow(OverflowClass, null);
             await Leave(box);
+            if (box != IntPtr.Zero) SetWindowLong(box, -20, GetWindowLong(box, -20) & ~0x20);
             StopWatchingOverflow(); // Seen again the next time Windows opens it.
             _opening = false;
         }
-        return menu != IntPtr.Zero;
+        return new(menu != IntPtr.Zero, chosen || over && !left, front);
     }
 
     /// <summary>Closed as with the keyboard, if that is possible: hidden from outside, Windows still takes it for open, and the next press of the arrow only closes it.</summary>
+    /// <remarks>With Divi in front it is hidden all the same, or the next menu would lose the keyboard and close.</remarks>
     private async Task Leave(IntPtr box)
     {
-        for (int attempt = 0; attempt < (HideAtOnce ? 0 : 3) && box != IntPtr.Zero && IsWindowVisible(box); attempt++)
+        for (int attempt = 0; attempt < (HideAtOnce || AppWatch.OwnedByDivi(Native.GetForegroundWindow()) ? 0 : 3) && box != IntPtr.Zero && IsWindowVisible(box); attempt++)
         {
             var front = Native.GetForegroundWindow();
             if (front != box) { Native.SetForegroundWindow(box); await Task.Delay(60); }
@@ -75,10 +90,11 @@ public sealed partial class TaskbarWindow
         if (box != IntPtr.Zero && IsWindowVisible(box)) { ShowWindow(box, 0); await Task.Delay(60); }
     }
 
-    private void Unsee(IntPtr box)
+    /// <param name="through">The mouse doesn't find it either.</param>
+    private void Unsee(IntPtr box, bool through = false)
     {
         if (box == IntPtr.Zero) return;
-        SetWindowLong(box, -20, GetWindowLong(box, -20) | 0x80000);
+        SetWindowLong(box, -20, GetWindowLong(box, -20) | 0x80000 | (through ? 0x20 : 0));
         SetLayeredWindowAttributes(box, 0, 0, 2);
         _unseen = box;
     }
@@ -175,6 +191,11 @@ public sealed partial class TaskbarWindow
 
 #if DEBUG
     internal static readonly System.Collections.Concurrent.ConcurrentBag<string> Trace = [];
+    /// <summary>The program's menu can be seen and clicked, nothing of Divi's lies over it.</summary>
+    internal static bool OnTop(string path) => MenuOf(path) is var menu && menu != IntPtr.Zero && GetWindowRect(menu, out var at) && Native.RootAt((at.Left + at.Right) / 2, (at.Top + at.Bottom) / 2) is var there && AppWatch.TitleOf(there) != "Divi box"; // Some menus have a see-through middle.
+    /// <summary>The unseen box catches the mouse.</summary>
+    internal static bool InTheWay => FindWindow(OverflowClass, null) is var box && box != IntPtr.Zero && IsWindowVisible(box) && GetWindowRect(box, out var at) && new[] { 0.1, 0.5, 0.9 }.Any(p => Native.RootAt((int)(at.Left + (at.Right - at.Left) * p), (int)(at.Top + (at.Bottom - at.Top) * p)) == box);
+    internal static string Over(string path) => MenuOf(path) is var menu && menu != IntPtr.Zero && GetWindowRect(menu, out var at) ? $"{AppWatch.ClassOf(menu)} {at.Left},{at.Top},{at.Right},{at.Bottom} under {AppWatch.ClassOf(Native.RootAt((at.Left + at.Right) / 2, (at.Top + at.Bottom) / 2))} {AppWatch.TitleOf(Native.RootAt((at.Left + at.Right) / 2, (at.Top + at.Bottom) / 2))}" : "";
     internal static bool MenuThere(string path) => MenuOf(path) != IntPtr.Zero;
     internal static bool OverflowThere => FindWindow(OverflowClass, null) is var box && box != IntPtr.Zero && IsWindowVisible(box);
     /// <summary>Windows' box is there and not see-through.</summary>
@@ -188,7 +209,7 @@ public sealed partial class TaskbarWindow
     private const bool HideAtOnce = false;
 #endif
 
-    private const byte MenuKey = 0x5D;
+    private const byte MenuKey = 0x5D, Enter = 0x0D;
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowExW")] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string name, string? title);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int how);
 }

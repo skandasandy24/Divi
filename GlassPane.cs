@@ -24,6 +24,11 @@ internal sealed class GlassPane : IDisposable
     private readonly ContainerVisual _all;
     private readonly List<Piece> _pieces = [];
 
+#if DEBUG
+    /// <summary>How many there are now.</summary>
+    internal static int Alive;
+#endif
+
     private GlassPane()
     {
         if (_queue is null)
@@ -49,6 +54,9 @@ internal sealed class GlassPane : IDisposable
         _all = _compositor.CreateContainerVisual();
         _all.Children.InsertAtTop(_glass);
         _target.Root = _all;
+#if DEBUG
+        Alive++;
+#endif
     }
 
     /// <summary>Null on a Windows that cannot do this. The bar is then only tinted.</summary>
@@ -127,6 +135,9 @@ internal sealed class GlassPane : IDisposable
     public void Dispose()
     {
         CrashLog.Note("Glass removed");
+#if DEBUG
+        Alive--;
+#endif
         _target.Dispose();
         _compositor.Dispose();
         DestroyWindow(_window);

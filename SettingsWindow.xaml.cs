@@ -36,6 +36,11 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.10", "31 Dec 2026",
+        [
+            "Fixed: a blurred square could stay on the screen after a right click menu",
+            "The hidden icons stay open while an app shows its own menu",
+        ]),
         new("0.16.9", "31 Dec 2026",
         [
             "Hidden icons stay in Divi: click to open the app, right click for its menu and End task",

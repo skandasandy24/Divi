@@ -5,6 +5,11 @@ using System.Windows.Threading;
 
 namespace Divi;
 
+/// <summary>How the menu of a program ended.</summary>
+/// <param name="Chosen">Something in it was clicked, not beside it.</param>
+/// <param name="Front">The window in front while it was open: the menu's own, or the program's.</param>
+internal readonly record struct MenuEnd(bool Came, bool Chosen, IntPtr Front);
+
 /// <summary>Opens and closes Divi's boxes. There is never more than one.</summary>
 internal sealed class Boxes : IDisposable
 {
@@ -15,8 +20,8 @@ internal sealed class Boxes : IDisposable
     /// <summary>The button on the bar that a box belongs to, and the top of the bar, both in WPF's units.</summary>
     public Func<BoxKind, Rect> Spot { get; }
     public Func<double> BarTop { get; }
-    /// <summary>Opens the menu that a program gives to its hidden icon. False when it shows nothing.</summary>
-    public Func<HiddenApp, Task<bool>>? OwnMenu { get; init; }
+    /// <summary>Opens the menu that a program gives to its hidden icon. Ready when that is closed.</summary>
+    public Func<HiddenApp, Task<MenuEnd>>? OwnMenu { get; init; }
 
     private readonly KeyWatch? _keys;
     private readonly DispatcherTimer _outside = new() { Interval = TimeSpan.FromMilliseconds(60) };
@@ -68,11 +73,12 @@ internal sealed class Boxes : IDisposable
         }
         else Remember();
         _pressedAway = null;
-        Now = new BoxWindow(this, kind);
-        Now.Prepare();
-        Now.Show();
-        TakeFront(new WindowInteropHelper(Now).Handle);
-        Now.Begin();
+        var box = Now = new BoxWindow(this, kind);
+        box.Prepare();
+        box.Show();
+        TakeFront(new WindowInteropHelper(box).Handle);
+        if (Now != box) return; // Something else took the keyboard at once, and the box is closed again.
+        box.Begin();
         _wasDown = true;
         _outside.Start();
     }
@@ -89,7 +95,7 @@ internal sealed class Boxes : IDisposable
     {
         if (Now != box) return;
 #if DEBUG
-        LastLeft = $"{AppWatch.ClassOf(Native.GetForegroundWindow())}, left button {(Native.GetAsyncKeyState(1) & 0x8000) != 0}";
+        LastLeft = $"{Environment.TickCount64 % 100000} '{AppWatch.TitleOf(Native.GetForegroundWindow())}' {AppWatch.ClassOf(Native.GetForegroundWindow()).Split(';')[0]}, left button {(Native.GetAsyncKeyState(1) & 0x8000) != 0}";
 #endif
         bool onBar = (Native.GetAsyncKeyState(1) & 0x8000) != 0 && Native.GetCursorPos(out var at) && Native.RootAt(at.X, at.Y) == _bar;
         Close();
@@ -107,12 +113,15 @@ internal sealed class Boxes : IDisposable
         if (back && _before != IntPtr.Zero) Native.SetForegroundWindow(_before);
     }
 
+    /// <summary>The keyboard comes back to the box.</summary>
+    public void Return(BoxWindow box) { if (Now == box) TakeFront(new WindowInteropHelper(box).Handle); }
+
     /// <summary>Usually Windows says when something else is clicked. Not if the box could not get the keyboard, so Divi looks as well.</summary>
     private void LookOutside()
     {
         bool down = (Native.GetAsyncKeyState(1) & 0x8000) != 0, began = down && !_wasDown;
         _wasDown = down;
-        if (!began || Now is not { MenuOpen: false } box || !Native.GetCursorPos(out var at)) return;
+        if (!began || Now is not { MenuOpen: false, Waiting: false } box || !Native.GetCursorPos(out var at)) return;
         var there = Native.RootAt(at.X, at.Y);
         if (there != new WindowInteropHelper(box).Handle && there != _bar && !AppWatch.OwnedByDivi(there)) Close();
     }

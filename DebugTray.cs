@@ -91,6 +91,109 @@ internal static class DebugTray
         try { File.Delete(copy); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { note("      a test copy stays behind"); }
     }
 
+    /// <summary>However a menu closes, its glass goes with it.</summary>
+    public static async Task Glass(Application app, TaskbarWindow bar, Action<bool, string> check, Func<Task> shut)
+    {
+        var boxes = bar.Boxes!;
+        await Task.Delay(300);
+        int calm = GlassPane.Alive; // The bar's own.
+        async Task Gone(string how) { await shut(); await Task.Delay(700); check(GlassPane.Alive == calm, $"{how}: {GlassPane.Alive - calm} left behind"); }
+        ButtonBase Tile(int n) => DebugTaskbar.Find<ButtonBase>(boxes.Now!, b => AutomationProperties.GetName(b) == (n % 2 == 0 ? "Notepad" : "Task Manager"))!;
+        async Task Over(FrameworkElement what) { await DebugTaskbar.Hover(what); }
+        static void Right() { mouse_event(8, 0, 0, 0, 0); mouse_event(16, 0, 0, 0, 0); }
+
+        foreach (int wait in new[] { 0, 15, 40, 90, 200 })
+        {
+            boxes.Toggle(BoxKind.Hidden); await Task.Delay(600);
+            for (int i = 0; i < 8 && boxes.Now is not null; i++) { await Over(Tile(i)); Right(); await Task.Delay(wait); if (i % 3 == 2) Right(); }
+            await Task.Delay(150);
+            DebugTaskbar.Keys(0x1B); await Task.Delay(200);
+            await Gone($"quick right clicks, {wait} ms apart");
+            boxes.Toggle(BoxKind.Hidden); await Task.Delay(600);
+            await Over(Tile(0)); Right(); await Task.Delay(wait);
+            boxes.Close(now: true);
+            await Gone($"the box closes {wait} ms after the right click");
+        }
+        foreach (string name in new[] { "Open", "Open file location", "App's own menu", "End task" })
+        {
+            boxes.Toggle(BoxKind.Hidden); await Task.Delay(600);
+            await Over(Tile(0)); Right(); await Task.Delay(350);
+            if (Item(name) is not { } item) { check(false, $"no {name}"); await shut(); continue; }
+            await DebugTaskbar.Press(item, right: false); await Task.Delay(250);
+            await Gone($"{name} chosen");
+        }
+        var stage = DebugTaskbar.Find<FrameworkElement>(bar, b => AutomationProperties.GetName(b) == "Notifications")!;
+        for (int i = 0; i < 6; i++) { await Over(stage); Right(); await Task.Delay(i * 25); }
+        await Task.Delay(200); DebugTaskbar.Keys(0x1B); await Task.Delay(200);
+        await Gone("quick right clicks on the bar");
+
+        static MenuItem? Item(string name) => PresentationSource.CurrentSources.OfType<PresentationSource>().Select(s => s.RootVisual).OfType<FrameworkElement>()
+            .Select(r => DebugTaskbar.Find<MenuItem>(r, i => i.Header is TextBlock t && t.Text == name && i.IsVisible)).FirstOrDefault(i => i is not null);
+    }
+
+    /// <summary>The box waits below a program's own menu: Esc, a click beside it, the next icon. Nothing in the menus is chosen.</summary>
+    public static async Task Stays(TaskbarWindow bar, Settings settings, string folder, IntPtr ours, Action<bool, string> check, Func<Task> shut)
+    {
+        var boxes = bar.Boxes!;
+        BoxData.Demo = false;
+        var all = (await BoxData.Hidden()).Where(a => !a.Path.EndsWith(@"\Divi.exe") && !a.Name.StartsWith("NVIDIA")).ToList();
+        ButtonBase? Tile(HiddenApp app) => boxes.Now is { } box ? DebugTaskbar.Find<ButtonBase>(box, b => AutomationProperties.GetName(b) == app.Name) : null;
+        async Task<bool> Menu(HiddenApp app)
+        {
+            if (Tile(app) is not { } tile) return false;
+            await DebugTaskbar.Press(tile, right: true); await Task.Delay(300);
+            var item = PresentationSource.CurrentSources.OfType<PresentationSource>().Select(s => s.RootVisual).OfType<FrameworkElement>().Select(r => DebugTaskbar.Find<MenuItem>(r, i => i.Header is TextBlock t && t.Text == "App's own menu" && i.IsVisible)).FirstOrDefault(i => i is not null);
+            if (item is null) return false;
+            await DebugTaskbar.Press(item, right: false);
+            for (int i = 0; i < 120; i++) { await Task.Delay(40); if (TaskbarWindow.MenuThere(app.Path)) { await Task.Delay(250); return true; } }
+            return false;
+        }
+        async Task<bool> Ready() { for (int i = 0; i < 80 && boxes.Now is { Waiting: true }; i++) await Task.Delay(40); await Task.Delay(150); return boxes.Now is not null; }
+        bool Front() => boxes.Now is { } box && Native.GetForegroundWindow() == new System.Windows.Interop.WindowInteropHelper(box).Handle;
+        int calm = GlassPane.Alive;
+        boxes.Toggle(BoxKind.Hidden); await Task.Delay(700);
+        int open = GlassPane.Alive;
+        bool pictured = false;
+        foreach (var app in all)
+        {
+            var box = boxes.Now;
+            if (box is null) { boxes.Toggle(BoxKind.Hidden); await Task.Delay(700); box = boxes.Now; }
+            TaskbarWindow.Trace.Clear();
+            var clock = Stopwatch.StartNew();
+            bool came = await Menu(app); long took = clock.ElapsedMilliseconds;
+            bool there = boxes.Now == box && box is not null, clear = TaskbarWindow.OnTop(app.Path), passes = !TaskbarWindow.InTheWay; string over = clear ? "" : TaskbarWindow.Over(app.Path);
+            if (came && app.Name.StartsWith("Vanguard")) Screen(Path.Combine(folder, "stay-other.png"));
+            if (!pictured && came) { Screen(Path.Combine(folder, "stay.png")); pictured = true; }
+            if (came) DebugTaskbar.Keys(0x1B);
+            bool after = await Ready() && boxes.Now == box;
+            check(came && there && clear && passes && after && Front() && !TaskbarWindow.OverflowThere && !TaskbarWindow.OverflowSeen && GlassPane.Alive == open, $"{app.Name}: menu {came}, tray below it {there}, menu on top {clear} {over}, Windows' unseen box lets clicks through {passes}, after Esc tray there {after} with the keyboard {Front()}, blurs too many {GlassPane.Alive - open}, {took} ms, tries {TaskbarWindow.Trace.Count(x => x.StartsWith("focus"))}{(came && after ? "" : " | now " + Environment.TickCount64 % 100000 + " went to " + boxes.LastLeft + " | " + string.Join("; ", TaskbarWindow.Trace.Reverse()))}");
+        }
+        // Straight from an open menu to the next icon, and a click beside everything.
+        var (one, two) = (all.Find(a => a.Name.StartsWith("Spotify")) ?? all[0], all.Find(a => a.Name.StartsWith("WhatsApp")) ?? all[1]);
+        bool first = await Menu(one);
+        await DebugTaskbar.Hover(Tile(two)!);
+        mouse_event(8, 0, 0, 0, 0); mouse_event(16, 0, 0, 0, 0);
+        await Ready(); await Task.Delay(300);
+        bool stayed = boxes.Now is not null, second = await Menu(two);
+        check(first && stayed && second, $"a right click on the next icon while a menu is open: first {first}, tray there {stayed}, the next one's menu {second}");
+        DebugTaskbar.Keys(0x1B); await Ready();
+        await shut(); await Task.Delay(300);
+        boxes.Toggle(BoxKind.Hidden); await Task.Delay(700);
+        first = await Menu(one);
+        SetCursorPos(500, 300); await Task.Delay(100);
+        mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0);
+        bool still = await Ready();
+        check(first && still && Front(), $"a click beside both closes the menu and leaves the tray: {still}, keyboard {Front()}");
+        await Task.Delay(200);
+        SetCursorPos(500, 310); await Task.Delay(100);
+        mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0);
+        await Task.Delay(700);
+        check(boxes.Now is null && GlassPane.Alive == calm, $"the next click closes the tray, blurs left {GlassPane.Alive - calm}");
+    }
+
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint what, int x, int y, int more, nint extra);
+
     /// <summary>The programs that run on this PC. Their menus open and close with Esc, nothing in them is chosen.</summary>
     public static async Task Own(TaskbarWindow bar, Action<bool, string> check, Action<string> note, string? only = null)
     {
@@ -116,7 +219,7 @@ internal static class DebugTray
                 DebugTaskbar.Keys(0x1B);
                 await Task.Delay(250);
             }
-            TaskbarWindow.Trace.Add($"after {clock.ElapsedMilliseconds}"); bool done = opening.IsCompleted, shown = done && opening.Result;
+            TaskbarWindow.Trace.Add($"after {clock.ElapsedMilliseconds}"); bool done = opening.IsCompleted, shown = done && opening.Result.Came;
             await Task.Delay(250);
             Volatile.Write(ref over, true);
             await watch;

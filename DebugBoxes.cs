@@ -208,6 +208,8 @@ internal static class DebugBoxes
             await Opens(BoxKind.News, "Windows+N", () => Keys(0x5B, 0x4E));
             }
             if (part == "tray") await DebugTray.Menus(app, folder, bar, settings, ours, Check, Note, Shut);
+            if (part == "glass") await DebugTray.Glass(app, bar, Check, Shut);
+            if (part == "stay") await DebugTray.Stays(bar, settings, folder, ours, Check, Shut);
             if (part == "own") await DebugTray.Own(bar, Check, Note);
             if (part == "own2") foreach (string only in new[] { "Spotify", "WhatsApp", "Spotify", "NVIDIA" }) { TaskbarWindow.HideAtOnce = only != "NVIDIA"; await DebugTray.Own(bar, Check, Note, only); }
             if (part == "off")

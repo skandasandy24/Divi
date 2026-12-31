@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Threading;
 
 namespace Divi;
 
@@ -55,16 +56,29 @@ internal static class MenuLook
     {
         Paint(menu, settings);
         GlassPane? glass = null;
+        // A menu whose window goes with the one below it never says that it closed, so Divi looks as well.
+        var watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        watch.Tick += (_, _) => { if (!Shown(menu)) End(); };
         menu.Opened += (_, _) =>
         {
+            End();
+            if (!Shown(menu) || !new BoxLook(settings).Blurred) return;
+            glass = GlassPane.Create();
+            if (glass is null) return;
+            watch.Start();
+            Follow(menu, () => glass);
+        };
+        menu.Closed += (_, _) => End();
+        void End()
+        {
+            watch.Stop();
             glass?.Dispose();
             glass = null;
-            if (new BoxLook(settings).Blurred) glass = GlassPane.Create();
-            if (glass is not null) Follow(menu, () => glass);
-        };
-        menu.Closed += (_, _) => { glass?.Dispose(); glass = null; };
+        }
         return menu;
     }
+
+    private static bool Shown(ContextMenu menu) => menu.IsOpen && PresentationSource.FromVisual(menu) is HwndSource { IsDisposed: false } source && IsWindowVisible(source.Handle);
 
     /// <summary>For a menu that stays: it follows the taskbar's theme.</summary>
     public static void DressAlways(ContextMenu menu, Settings settings)
@@ -115,5 +129,6 @@ internal static class MenuLook
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Box { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out Box box);
 }
