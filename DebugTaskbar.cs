@@ -55,7 +55,7 @@ internal static class DebugTaskbar
             await shot(bar, $"B{(int)look}a-quiet", 500);
             island.Media.LoadDemo(cover);
             await shot(bar, $"B{(int)look}b-music", 900);
-            if (look == TaskbarLook.Glass) bar.UseGlass();
+            if (look == TaskbarLook.Glass) bar.RealGlass();
             await Task.Delay(400);
             Screen(Path.Combine(folder, $"S{(int)look}.png"), behind);
         }
@@ -68,7 +68,7 @@ internal static class DebugTaskbar
                 settings.TaskbarLook = look;
                 settings.TaskbarBackground = background;
                 bar.Demo(apps, 1);
-                if (background == TaskbarBackground.Translucent) bar.UseGlass();
+                if (background == TaskbarBackground.Translucent) bar.RealGlass();
                 await Task.Delay(700);
                 Screen(Path.Combine(folder, $"F{(int)look}{(char)('a' + (int)background)}-{look}-{background}.png"), behind);
             }
@@ -140,7 +140,7 @@ internal static class DebugTaskbar
             foreach (var look in Enum.GetValues<TaskbarLook>())
             {
                 settings.TaskbarLook = look;
-                if (look == TaskbarLook.Glass) bar.UseGlass();
+                if (look == TaskbarLook.Glass) bar.RealGlass();
                 await Task.Delay(500);
                 Screen(Path.Combine(folder, $"{look}-{clear * 100:00}.png"), behind);
                 string alphas = Alphas(bar.FillNow);
@@ -149,7 +149,7 @@ internal static class DebugTaskbar
             }
             settings.TaskbarFull = true;
             settings.TaskbarBackground = TaskbarBackground.Translucent;
-            bar.UseGlass();
+            bar.RealGlass();
             await Task.Delay(500);
             Screen(Path.Combine(folder, $"Strip-{clear * 100:00}.png"), behind);
             settings.TaskbarBackground = TaskbarBackground.Opaque;

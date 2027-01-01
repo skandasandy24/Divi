@@ -103,7 +103,7 @@ public partial class MainWindow
         if (way == 0) { _scene = _loose = true; _drop.SnapTo(Outside); Show(SceneView); }
         if (way == 1) { CompositionTarget.Rendering -= OnFrame; _animating = true; _frameAt = Environment.TickCount64; _slide.SnapTo(-60); ApplyShape(); }
         if (way == 2) Visibility = Visibility.Hidden;
-        if (way == 3) { Pill.Clip = Geometry.Empty; Body.Draw(Geometry.Empty, _fill, null); }
+        if (way == 3) { Pill.Clip = Backdrop.Shape = Geometry.Empty; Body.Draw(Geometry.Empty, _fill, null); }
     }
 #endif
 }

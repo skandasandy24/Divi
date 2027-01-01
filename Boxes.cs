@@ -20,6 +20,7 @@ internal sealed class Boxes : IDisposable
     /// <summary>The button on the bar that a box belongs to, and the top of the bar, both in WPF's units.</summary>
     public Func<BoxKind, Rect> Spot { get; }
     public Func<double> BarTop { get; }
+    public ClipboardHistory? Copies { get; init; }
     /// <summary>Opens the menu that a program gives to its hidden icon. Ready when that is closed.</summary>
     public Func<HiddenApp, Task<MenuEnd>>? OwnMenu { get; init; }
 
@@ -45,7 +46,7 @@ internal sealed class Boxes : IDisposable
         var ui = Dispatcher.CurrentDispatcher;
         if (keys) _keys = new(kind => ui.BeginInvoke(DispatcherPriority.Send, () => Toggle(kind)));
         _outside.Tick += (_, _) => LookOutside();
-        if (On && keys)
+        if (On && keys && !LightMode.Now) // In light mode only what is opened is read.
         {
             // Read ahead, so the first opening doesn't wait.
             _ = BoxData.Apps();
@@ -75,8 +76,14 @@ internal sealed class Boxes : IDisposable
         _pressedAway = null;
         var box = Now = new BoxWindow(this, kind);
         box.Prepare();
-        box.Show();
-        TakeFront(new WindowInteropHelper(box).Handle);
+        _coming = true;
+        try
+        {
+            box.Show();
+            TakeFront(new WindowInteropHelper(box).Handle);
+        }
+        finally { _coming = false; }
+        if (Native.GetForegroundWindow() is var front && front != IntPtr.Zero && front != new WindowInteropHelper(box).Handle) Left(box);
         if (Now != box) return; // Something else took the keyboard at once, and the box is closed again.
         box.Begin();
         _wasDown = true;
@@ -90,10 +97,16 @@ internal sealed class Boxes : IDisposable
         if (front != IntPtr.Zero && front != _bar && (Now is null || front != new WindowInteropHelper(Now).Handle)) _before = front;
     }
 
+    /// <summary>
+    /// A box is on its way to the front. File Explorer takes the keyboard back for a blink while that happens;
+    /// only who has it afterwards counts.
+    /// </summary>
+    private bool _coming;
+
     /// <summary>Something else has the keyboard now.</summary>
     public void Left(BoxWindow box)
     {
-        if (Now != box) return;
+        if (Now != box || _coming) return;
 #if DEBUG
         LastLeft = $"{Environment.TickCount64 % 100000} '{AppWatch.TitleOf(Native.GetForegroundWindow())}' {AppWatch.ClassOf(Native.GetForegroundWindow()).Split(';')[0]}, left button {(Native.GetAsyncKeyState(1) & 0x8000) != 0}";
 #endif
@@ -110,11 +123,18 @@ internal sealed class Boxes : IDisposable
         Now = null;
         _outside.Stop();
         box.End(now);
+        Tidy.Soon();
         if (back && _before != IntPtr.Zero) Native.SetForegroundWindow(_before);
     }
 
     /// <summary>The keyboard comes back to the box.</summary>
-    public void Return(BoxWindow box) { if (Now == box) TakeFront(new WindowInteropHelper(box).Handle); }
+    public void Return(BoxWindow box)
+    {
+        if (Now != box) return;
+        _coming = true;
+        try { TakeFront(new WindowInteropHelper(box).Handle); }
+        finally { _coming = false; }
+    }
 
     /// <summary>Usually Windows says when something else is clicked. Not if the box could not get the keyboard, so Divi looks as well.</summary>
     private void LookOutside()

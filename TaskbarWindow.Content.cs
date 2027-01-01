@@ -16,7 +16,7 @@ namespace Divi;
 /// </summary>
 public sealed partial class TaskbarWindow
 {
-    private const byte A = 0x41, N = 0x4E, D = 0x44;
+    private const byte A = 0x41, N = 0x4E, D = 0x44, V = 0x56;
 
     private readonly List<(Smooth Room, AppButton Button)> _buttons = [];
     private readonly HashSet<IntPtr> _calling = [];
@@ -40,7 +40,7 @@ public sealed partial class TaskbarWindow
     private TextBlock? _date, _song, _artist, _weekday, _day;
     private StackPanel? _today;
     private Button? _clock;
-    private Button _start = new(), _bell = new();
+    private Button _start = new(), _bell = new(), _clip = new();
 
     private void Build()
     {
@@ -74,7 +74,8 @@ public sealed partial class TaskbarWindow
         _batteryButton = Press(_battery, double.NaN, "Battery", () => OpenBox(BoxKind.Quick, () => Keys(WinKey, A)));
         _batteryButton.Padding = new(0);
         _batteryButton.Margin = new(5, 0, 3, 0);
-        var status = Row(_caret, Press(_network, 36, "Network", OpenNetwork), Press(_sound, 36, "Sound", OpenSound), _batteryButton);
+        _clip = Press(new Icon("clipboard", 20), 36, "Clipboard", () => OpenBox(BoxKind.Clipboard, () => Keys(WinKey, V)));
+        var status = Row(_caret, _clip, Press(_network, 36, "Network", OpenNetwork), Press(_sound, 36, "Sound", OpenSound), _batteryButton);
         var bell = _bell = Press(new Icon("bell", 20), 40, "Notifications", OpenNotifications);
 
         _bar = new StackPanel
@@ -138,8 +139,8 @@ public sealed partial class TaskbarWindow
         _stage.Children.Clear();
         _stage.Children.Add(_bar);
         _stage.Children.Add(_corner = Corner());
-        if (Blurred && !_demo) _glass ??= GlassPane.Create();
-        else if (!Blurred) { _glass?.Dispose(); _glass = null; }
+        UseGlass();
+        ShowClipboard();
 
         ShowSong();
         ShowSound();
@@ -518,7 +519,7 @@ public sealed partial class TaskbarWindow
     /// <summary>A click on the picture of one window goes to that window.</summary>
     private void UseWindow(AppButton button, IntPtr window) => PastPanel(window, _ =>
     {
-        if (!OpenApps.IsAway(window) || _settings.WindowAnimation == WindowAnimation.Off || !SystemParameters.ClientAreaAnimation || !MoveWindow(button, window, opening: true)) OpenApps.Activate(window);
+        if (!OpenApps.IsAway(window) || _settings.WindowAnimation == WindowAnimation.Off || !LightMode.Moves || !MoveWindow(button, window, opening: true)) OpenApps.Activate(window);
         _soon.Start();
     });
 
@@ -593,6 +594,7 @@ public sealed partial class TaskbarWindow
 
     private void PrepareAnimator()
     {
+        if (LightMode.Now) { _animator?.Dispose(); _animator = null; return; } // Windows' own way takes less.
         if (_animator is not null || _demo && !DemoAnimates || _closing || _settings.WindowAnimation == WindowAnimation.Off) return;
         _animator = new();
         _animator.Landed += (window, style) => Dispatcher.BeginInvoke(() =>
@@ -606,7 +608,7 @@ public sealed partial class TaskbarWindow
     private bool Animate(AppButton button, IntPtr front)
     {
         var windows = button.Entry.Windows;
-        if (windows.Count == 0 || _settings.WindowAnimation == WindowAnimation.Off || !SystemParameters.ClientAreaAnimation) return false;
+        if (windows.Count == 0 || _settings.WindowAnimation == WindowAnimation.Off || !LightMode.Moves) return false;
         PrepareAnimator();
         if (_animator is null) return false;
         if (windows.FirstOrDefault(w => _animator.IsMoving(w.Handle)) is { } moving) { _animator.Turn(moving.Handle); return true; }

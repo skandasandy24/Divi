@@ -132,7 +132,7 @@ internal static class DebugPins
         var bar = new TaskbarWindow(settings, island.Media, island.Audio, () => { }, demo: true);
         bar.Show();
         await Task.Delay(500);
-        bar.UseGlass();
+        bar.RealGlass();
         Check("no glass that cannot blur", !bar.GlassNow);
         await shot(bar, "glass", 300);
         settings.TaskbarFull = true;

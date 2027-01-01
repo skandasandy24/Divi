@@ -36,6 +36,24 @@ public partial class SettingsWindow : Window
 
     private static readonly Release[] WhatsNew =
     [
+        new("0.16.12", "1 Jan 2027",
+        [
+            "Shelf: drag files to the top of the screen, and drag them out where you need them",
+            "Clipboard button on the taskbar with the last 25 things you copied",
+            "Search does sums and units: 250*18%, or 5 km in miles",
+            "Reminders: type call mom 6pm in Search or on the calendar page",
+            "Focus timer with breaks, on the new timer page",
+            "Light mode for older PCs and for battery, in Settings, General",
+            "Fixed: clicks on the dots beside the island did nothing in 0.16.11",
+        ]),
+        new("0.16.11", "31 Dec 2026",
+        [
+            "Fixed: games opened from Divi's Search could show the Documents folder instead of starting",
+            "If an app can't be opened, Divi tells you",
+            "HD covers are no longer saved on your PC: each loads while its song plays, and the old ones are deleted",
+            "Full screen lyrics use much less of the graphics card",
+            "The effects button and its two lyrics styles are gone",
+        ]),
         new("0.16.10", "31 Dec 2026",
         [
             "Fixed: a blurred square could stay on the screen after a right click menu",
@@ -258,6 +276,7 @@ public partial class SettingsWindow : Window
         MiddleChoice.IsChecked = !settings.TaskbarLeft;
         NoNamesChoice.IsChecked = !settings.TaskbarNames;
         (settings.TaskbarSize switch { TaskbarSize.Small => SmallChoice, TaskbarSize.Large => LargeChoice, _ => NormalChoice }).IsChecked = true;
+        ShowLight();
         (settings.HoverWait switch { HoverWait.Quick => QuickChoice, HoverWait.Slow => SlowChoice, _ => NormalHoverChoice }).IsChecked = true;
         (settings.TaskbarBackground switch { TaskbarBackground.Opaque => OpaqueChoice, TaskbarBackground.Transparent => TransparentChoice, _ => TranslucentChoice }).IsChecked = true;
         AddBatteryChoices(settings.TaskbarBatteryStyle);
@@ -336,6 +355,13 @@ public partial class SettingsWindow : Window
             Margin = new Thickness(8, 10, 8, 9),
             Children = { screen, new TextBlock { Text = LookInfo[(int)look].Name, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) } },
         };
+    }
+
+    private void ShowLight() => (_settings.LightMode switch { LightChoice.On => LightOnChoice, LightChoice.Battery => LightBatteryChoice, _ => LightOffChoice }).IsChecked = true;
+
+    private void Light_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_ready) _settings.LightMode = sender == LightOnChoice ? LightChoice.On : sender == LightBatteryChoice ? LightChoice.Battery : LightChoice.Off;
     }
 
     private void Hover_Checked(object sender, RoutedEventArgs e)

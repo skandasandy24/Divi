@@ -33,23 +33,18 @@ public sealed class LyricsScreen : Window
     public event Action? OtherLetters;
 
     private readonly MediaService _media;
-    private readonly Settings _settings;
-    /// <summary>The lyrics word by word. Lies over everything but the buttons.</summary>
-    private readonly KineticLyrics _effect;
-    private readonly Border _effects = new() { Width = 56, Height = 56, Background = Brushes.Transparent, Cursor = Cursors.Hand };
     /// <summary>English letters or the song's own, as in the island. Only there for songs that have both.</summary>
     private readonly Border _letters = new() { Width = 56, Height = 56, Background = Brushes.Transparent, Cursor = Cursors.Hand, Visibility = Visibility.Collapsed };
-    private readonly TextBlock _hint = Text(22, FontWeights.SemiBold, 0);
-    /// <summary>Behind the time and the buttons while an effect is on.</summary>
-    private readonly Border _plate = new() { Width = 620, Height = 56, CornerRadius = new(28), Background = new SolidColorBrush(Color.FromArgb(0xE6, 0x17, 0x16, 0x1B)), Visibility = Visibility.Collapsed };
     private readonly StackPanel _names = new() { Width = CoverSize };
     private readonly Grid _time = new() { Width = CoverSize }, _row = new() { Width = CoverSize };
-    /// <summary>Between two songs the effect waits a moment for the next words, instead of flashing the other look.</summary>
-    private readonly DispatcherTimer _leaveEffect = new() { Interval = TimeSpan.FromSeconds(2.5) };
-    private bool _timed, _saying, _effectOn, _resting;
     /// <summary>The island's music page background, on the whole screen: soft spots in the cover's colours that drift.</summary>
     private readonly Mood _mood = new();
     private readonly Border _cover = new() { Width = CoverSize, Height = CoverSize, CornerRadius = new(20) };
+    /// <summary>
+    /// The background moves all the time. The cover with its soft shadow and the words lie on it as finished pictures,
+    /// so that the graphics card doesn't work them out again for every step of the background.
+    /// </summary>
+    private readonly Border _coverKept = new(), _wordsKept = new();
     private readonly TextBlock _title = Text(36, FontWeights.SemiBold, 1), _artist = Text(24, FontWeights.Normal, 0.55);
     private readonly TextBlock _elapsed = Text(19, FontWeights.Normal, 0.55), _total = Text(19, FontWeights.Normal, 0.55);
     private readonly SongBar _seek = new() { Height = 28, Thickness = 5, Margin = new(16, 0, 16, 0) };
@@ -65,11 +60,9 @@ public sealed class LyricsScreen : Window
     private string _playIcon = "";
     private Point _lastMouse;
 
-    public LyricsScreen(MediaService media, Settings settings)
+    public LyricsScreen(MediaService media)
     {
-        (_media, _settings) = (media, settings);
-        _effect = new(() => _media.Position + Early, () => _media.IsPlaying) { Visibility = Visibility.Collapsed };
-        _leaveEffect.Tick += (_, _) => UpdateEffect(now: true);
+        _media = media;
         Title = "Divi lyrics";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -94,11 +87,12 @@ public sealed class LyricsScreen : Window
         Activated += (_, _) => { Topmost = true; InFront = true; Front?.Invoke(true); };
         // Behind another window it is an ordinary window, so the taskbar and the island can be above it.
         Deactivated += (_, _) => { Topmost = false; InFront = false; Front?.Invoke(false); };
+        LightMode.Changed += Lighten;
         Closed += (_, _) =>
         {
+            LightMode.Changed -= Lighten;
             _media.Changed -= ShowSong;
-            _mood.Moving = _effect.Running = false;
-            _leaveEffect.Stop();
+            _mood.Moving = false;
             _tick.Stop();
             _still.Stop();
             InFront = false;
@@ -110,10 +104,7 @@ public sealed class LyricsScreen : Window
     public void ShowWords(IReadOnlyList<LyricLine> lines, bool timed)
     {
         _words.Show(lines, timed);
-        _timed = timed;
-        _effect.Show(timed ? lines : []);
         Follow(jump: true);
-        UpdateEffect();
     }
 
     /// <summary>A sentence in place of the lyrics, or null for the lyrics.</summary>
@@ -122,10 +113,7 @@ public sealed class LyricsScreen : Window
         _note.Text = note ?? "";
         Fade(_note, note is null ? 0 : 1);
         Fade(_words, note is null ? 1 : 0);
-        _saying = note is not null;
-        if (_saying) _effect.Show([]); // Not the words of the song before.
-        _words.IsHitTestVisible = !_saying && !_effectOn;
-        UpdateEffect();
+        _words.IsHitTestVisible = note is null;
     }
 
     /// <param name="both">The song has its own letters and English ones.</param>
@@ -133,75 +121,18 @@ public sealed class LyricsScreen : Window
     {
         _letters.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
         _letters.ToolTip = original ? "Show in English letters" : "Show the original letters";
-        Canvas.SetLeft(_hint, StageWidth - 56 * (both ? 3 : 2) - 44 - (both ? 24 : 12) - 716);
     }
 
-    // ---- The effect -------------------------------------------------------------
-
-    private void Move()
+    private void Lighten()
     {
-        bool seen = IsVisible && WindowState != WindowState.Minimized;
-        _effect.Running = seen && _effectOn;
-        _mood.Moving = seen && !_effectOn;
-    }
-
-    private void NextEffect()
-    {
-        _settings.LyricsEffect = (LyricsEffect)(((int)_settings.LyricsEffect + 1) % 3);
-        UpdateEffect(now: true);
-        string name = _settings.LyricsEffect switch { LyricsEffect.WhiteOnBlack => "White on black", LyricsEffect.BlackOnWhite => "Black on white", _ => "Normal" };
-        if (_settings.LyricsEffect != LyricsEffect.None && !_effectOn) name += _saying ? ", with the next lyrics" : ". Not for this song: its lyrics have no times";
-        _hint.Text = name;
-        var show = new DoubleAnimationUsingKeyFrames();
-        foreach (var (value, at) in new[] { (1.0, 0.12), (1.0, 2.2), (0.0, 2.6) }) show.KeyFrames.Add(new LinearDoubleKeyFrame(value, TimeSpan.FromSeconds(at)));
-        _hint.BeginAnimation(OpacityProperty, show);
-    }
-
-    /// <param name="now">Without waiting for the words of the next song.</param>
-    private void UpdateEffect(bool now = false)
-    {
-        bool chosen = _settings.LyricsEffect != LyricsEffect.None, on = chosen && _timed && !_saying;
-        if (on || now || !_effectOn) _leaveEffect.Stop(); else { _leaveEffect.Stop(); _leaveEffect.Start(); return; }
-        _effect.Dark = _settings.LyricsEffect != LyricsEffect.BlackOnWhite;
-        // The buttons in the corner lie on the effect itself, the others on a dark plate.
-        var ink = on && !_effect.Dark ? Brushes.Black : Brushes.White;
-        System.Windows.Documents.TextElement.SetForeground(_exit, ink);
-        System.Windows.Documents.TextElement.SetForeground(_effects, ink);
-        System.Windows.Documents.TextElement.SetForeground(_letters, ink);
-        _hint.Foreground = ink;
-        if (on == _effectOn) return;
-        _effectOn = on;
-        _effect.Visibility = _plate.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var part in new UIElement[] { _cover, _names, _words, _note }) part.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
-        _words.IsHitTestVisible = !on && !_saying;
-        // With an effect, one small row at the very bottom, so that it is not in the way of the words.
-        _buttons.LayoutTransform = on ? new ScaleTransform(0.5, 0.5) : Transform.Identity;
-        _row.Width = on ? 140 : CoverSize;
-        _time.Width = on ? 420 : CoverSize;
-        Canvas.SetLeft(_row, on ? 666 : Left0);
-        Canvas.SetLeft(_time, on ? 826 : Left0);
-        Canvas.SetTop(_row, on ? 1019 : 900);
-        Canvas.SetTop(_time, on ? 1024 : 846);
-        _still.Interval = TimeSpan.FromSeconds(on ? 2 : 3);
-        if (!_resting) StayAwhile();
-        ShowControls(!on || !_resting, 0);
-        if (on)
-        {
-            _effect.Opacity = 0;
-            Fade(_effect, 1, 260);
-        }
+        _mood.Moving = false;
         Move();
+        _cover.Effect = LightMode.Now ? null : CoverShadow();
     }
 
-    /// <summary>With an effect on, the time and the buttons are only there while the mouse moves.</summary>
-    private void ShowControls(bool shown, double ms)
-    {
-        foreach (var part in new UIElement[] { _plate, _time, _row })
-        {
-            Fade(part, shown ? 1 : 0, ms);
-            part.IsHitTestVisible = shown;
-        }
-    }
+    private static DropShadowEffect CoverShadow() => new() { BlurRadius = 90, ShadowDepth = 36, Direction = 270, Opacity = 0.6, Color = Colors.Black };
+
+    private void Move() => _mood.Moving = IsVisible && WindowState != WindowState.Minimized;
 
     // ---- Building ---------------------------------------------------------------
 
@@ -209,14 +140,14 @@ public sealed class LyricsScreen : Window
     {
         var stage = new Canvas { Width = StageWidth, Height = StageHeight };
 
-        _cover.Effect = new DropShadowEffect { BlurRadius = 90, ShadowDepth = 36, Direction = 270, Opacity = 0.6, Color = Colors.Black };
-        Place(stage, _cover, Left0, 190);
+        if (!LightMode.Now) _cover.Effect = CoverShadow();
+        _coverKept.Child = _cover;
+        Place(stage, _coverKept, Left0, 190);
 
         _artist.Margin = new(0, 6, 0, 0);
         _names.Children.Add(_title);
         _names.Children.Add(_artist);
         Place(stage, _names, Left0, 750);
-        Place(stage, _plate, (StageWidth - 620) / 2, StageHeight - 56 - 14);
 
         _time.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         _time.ColumnDefinitions.Add(new());
@@ -239,7 +170,14 @@ public sealed class LyricsScreen : Window
 
         _words.Width = 1000;
         _words.Height = 880;
-        Place(stage, _words, 820, 100);
+        _wordsKept.Child = _words;
+        Place(stage, _wordsKept, 820, 100);
+        // The kept pictures have exactly the pixels they take on the screen, so they stay sharp.
+        SizeChanged += (_, e) =>
+        {
+            double scale = Math.Min(e.NewSize.Width / StageWidth, e.NewSize.Height / StageHeight);
+            if (scale > 0) foreach (var kept in new[] { _coverKept, _wordsKept }) kept.CacheMode = new BitmapCache(scale) { SnapsToDevicePixels = true };
+        };
 
         _note.Width = 1000;
         _note.TextWrapping = TextWrapping.Wrap;
@@ -254,32 +192,18 @@ public sealed class LyricsScreen : Window
         _exit.MouseLeftButtonUp += (_, e) => { e.Handled = true; Close(); };
         Place(stage, _exit, StageWidth - 56 - 44, 40);
 
-        _effects.Child = new Icon("sparkle", 30) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _effects.ToolTip = "Lyrics effect";
-        _effects.Opacity = 0.5;
-        _effects.MouseEnter += (_, _) => Fade(_effects, 1, 120);
-        _effects.MouseLeave += (_, _) => Fade(_effects, 0.5, 120);
-        _effects.MouseLeftButtonDown += (_, e) => e.Handled = true; // Two quick clicks are two looks on, not a double click.
-        _effects.MouseLeftButtonUp += (_, e) => { e.Handled = true; NextEffect(); };
-        Place(stage, _effects, StageWidth - 56 * 2 - 44 - 12, 40);
         _letters.Child = new Icon("translate", 30) { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _letters.Opacity = 0.5;
         _letters.MouseEnter += (_, _) => Fade(_letters, 1, 120);
         _letters.MouseLeave += (_, _) => Fade(_letters, 0.5, 120);
         _letters.MouseLeftButtonDown += (_, e) => e.Handled = true;
         _letters.MouseLeftButtonUp += (_, e) => { e.Handled = true; OtherLetters?.Invoke(); };
-        Place(stage, _letters, StageWidth - 56 * 3 - 44 - 24, 40);
-        _hint.Width = 700;
-        _hint.TextAlignment = TextAlignment.Right;
-        _hint.IsHitTestVisible = false;
-        Place(stage, _hint, StageWidth - 56 * 2 - 44 - 12 - 716, 53);
-
+        Place(stage, _letters, StageWidth - 56 * 2 - 44 - 12, 40);
         // The cover's colours drift behind everything, over the whole screen, beyond the stage when the screen isn't 16:9.
         var veil = new Border { Background = _veil };
         var root = new Grid();
         root.Children.Add(_mood);
         root.Children.Add(veil);
-        root.Children.Add(_effect);
         root.Children.Add(new Viewbox { Child = stage, Stretch = Stretch.Uniform });
         root.MouseLeftButtonDown += (_, e) =>
         {
@@ -391,17 +315,12 @@ public sealed class LyricsScreen : Window
     private void Rest()
     {
         _still.Stop();
-        // With an effect the words come first: the buttons go even with the mouse on them, but not out of the hand.
-        if (_effectOn && _seek.IsMouseCaptured) { StayAwhile(); return; }
-        if (!_effectOn && (_buttons.IsMouseOver || _seek.IsMouseOver || _exit.IsMouseOver || _effects.IsMouseOver || _letters.IsMouseOver)) return;
-        _resting = true;
+        if (_buttons.IsMouseOver || _seek.IsMouseOver || _exit.IsMouseOver || _letters.IsMouseOver) return;
         Mouse.OverrideCursor = null;
         Cursor = Cursors.None;
         ForceCursor = true;
         Fade(_exit, 0, 400);
-        Fade(_effects, 0, 400);
         Fade(_letters, 0, 400);
-        if (_effectOn) ShowControls(false, 400);
     }
 
     /// <summary>The buttons stay for a few seconds from now.</summary>
@@ -424,11 +343,8 @@ public sealed class LyricsScreen : Window
         {
             Cursor = null;
             ForceCursor = false;
-            _resting = false;
             Fade(_exit, _exit.IsMouseOver ? 1 : 0.5, 200);
-            Fade(_effects, _effects.IsMouseOver ? 1 : 0.5, 200);
             Fade(_letters, _letters.IsMouseOver ? 1 : 0.5, 200);
-            if (_effectOn) ShowControls(true, 200);
         }
     }
 
@@ -504,16 +420,11 @@ public sealed class LyricsScreen : Window
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
 
 #if DEBUG
-    internal KineticLyrics Effect => _effect;
-    internal bool EffectOn => _effectOn;
     internal Border Letters => _letters;
     internal void PressLetters() => _letters.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = MouseLeftButtonUpEvent });
-    internal void PressEffects() => _effects.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = MouseLeftButtonUpEvent });
-    internal bool ControlsShown => _row.IsHitTestVisible;
     internal void RestNow() => Rest();
+    internal void ClickWords(Point at) => _words.ClickAt(at);
     internal void WakeNow() { Wake(); StayAwhile(); }
-    internal Rect Panel => _plate.TransformToAncestor(this).TransformBounds(new(_plate.RenderSize));
-    internal (UIElement Play, UIElement Time) Controls => (_play, _seek);
     internal SongBar SeekNow => _seek;
     internal string TimesNow => _elapsed.Text;
     internal bool MoodMoving => _mood.Moving;

@@ -97,7 +97,7 @@ internal static class MenuLook
         var shape = cut ? PlateShape.Cut : PlateShape.Round;
         double radius = cut ? 14 : 16;
         var colours = new Grid { Opacity = 1 - look.Clear, Children = { new Plate { Fill = look.Fill, Shape = shape, Radius = radius } } };
-        if (look.Clear <= 0) colours.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 3, Direction = 270, Opacity = 0.5, Color = Colors.Black };
+        if (look.Clear <= 0 && !LightMode.Now) colours.Effect = new DropShadowEffect { BlurRadius = 14, ShadowDepth = 3, Direction = 270, Opacity = 0.5, Color = Colors.Black };
         menu.Tag = new Grid { Children = { colours, new Plate { Edge = look.Edge ?? new Pen(BoxLook.Paint(0x38, 0xFFFFFF), 1), Shape = shape, Radius = radius } } };
         menu.Resources["Hover"] = look.Hover;
         menu.Resources["Corner"] = new CornerRadius(cut ? 4 : 10);

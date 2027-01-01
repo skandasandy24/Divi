@@ -60,7 +60,7 @@ public partial class MainWindow
             connected ? Colors.White : CoverArt.DefaultAccent);
 
     internal void DriveAlert(string drive) =>
-        ShowAlert(new Icon("hard-drive", 30), $"Drive {drive.TrimEnd('\\')} is ready", "Click to open it", Colors.White, 5, () => Launch(drive));
+        ShowAlert(new Icon("hard-drive", 30), $"Drive {drive.TrimEnd('\\')} is ready", "Click to open it", Colors.White, 5, () => OpenApps.Start(drive, $"drive {drive.TrimEnd('\\')}"));
 
     internal void EventAlert(AppEvent message)
     {
@@ -86,7 +86,7 @@ public partial class MainWindow
     {
         var (name, icon, color) = AppLook("whatsapp");
         ShowAlert(new Icon(icon, 30), message.From == "" ? name : message.From, message.What, color, 5,
-            () => Launch("explorer.exe", $@"shell:AppsFolder\{message.AppId}"));
+            () => OpenApps.Start($@"shell:AppsFolder\{message.AppId}", name));
     }
 
     internal void CallAlert(string who, bool joined)
@@ -95,9 +95,11 @@ public partial class MainWindow
         ShowAlert(new Icon(icon, 32) { Foreground = Brushes.White }, who, joined ? "joined the call" : "left the call", color, glow: true);
     }
 
-    private static void Launch(string what, string arguments = "")
+    /// <summary>Unplugged or uninstalled meanwhile, or its game launcher is missing.</summary>
+    private void CouldNotOpen(string name)
     {
-        try { Process.Start(new ProcessStartInfo(what, arguments) { UseShellExecute = true }); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { /* Unplugged or uninstalled meanwhile. */ }
+        string title = $"Couldn't open {(name == "" ? "that" : name)}", text = "It may have been moved or removed";
+        if (IslandOff) TrayMessage?.Invoke(title, text);
+        else ShowAlert(new Icon("x", 28) { Foreground = Brushes.White }, title, text, Orange, 5);
     }
 }

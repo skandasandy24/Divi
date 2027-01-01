@@ -18,8 +18,9 @@ internal static class DebugShots
     public static bool Run(Application app, string[] args)
     {
         if (args is ["--example-window", _, ..]) { DebugWindows.Example(app, args[2..]); return true; }
-        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--taskbar-search" or "--icons" or "--taskbar-close" or "--taskbar-notch" or "--lyrics-screen" or "--covers" or "--system" or "--settings" or "--trio" or "--windows-art" or "--windows-live" or "--windows-seam" or "--windows-bar" or "--pins" or "--windows10" or "--taskbar-clear" or "--arrow" or "--previews" or "--taskbar-start" or "--song-bar" or "--boxes" or "--boxes-live" or "--lyrics-effect") and var task, var folder, ..]) return false;
+        if (args is not [("--shots" or "--probe" or "--links" or "--scenes" or "--devices" or "--lyrics" or "--taskbar" or "--taskbar-live" or "--taskbar-crash" or "--taskbar-click" or "--taskbar-caret" or "--taskbar-search" or "--icons" or "--taskbar-close" or "--taskbar-notch" or "--lyrics-screen" or "--covers" or "--system" or "--settings" or "--trio" or "--windows-art" or "--windows-live" or "--windows-seam" or "--windows-bar" or "--pins" or "--windows10" or "--taskbar-clear" or "--arrow" or "--previews" or "--taskbar-start" or "--song-bar" or "--boxes" or "--boxes-live" or "--lyrics-full" or "--usage" or "--opening" or "--features") and var task, var folder, ..]) return false;
         Directory.CreateDirectory(folder);
+        Reminders.UseFile(null); // Never the user's own.
         app.DispatcherUnhandledException += (_, e) =>
         {
             File.WriteAllText(Path.Combine(folder, "error.txt"), e.Exception.ToString());
@@ -30,7 +31,7 @@ internal static class DebugShots
         return true;
 
         // async void, so a failure reaches the handler above instead of vanishing.
-        async void Start() => await (task == "--lyrics-effect" ? DebugEffect.Run(app, folder, Cover()) : task == "--boxes-live" ? DebugBoxes.Live(app, folder, Cover(), args.ElementAtOrDefault(2)) : task == "--boxes" ? DebugBoxes.Run(app, folder, Cover()) : task == "--song-bar" ? DebugSongBar.Run(app, folder, Cover(), args.ElementAtOrDefault(2) == "tap") : task == "--taskbar-start" ? DebugStartMenu.Run(app, folder, args.ElementAtOrDefault(2), args.ElementAtOrDefault(3)) : task == "--icons" ? DebugIcons.Run(folder) : task == "--arrow" ? DebugPreviews.Arrow(app, folder) : task == "--previews" ? DebugPreviews.Show(app, folder) : task == "--taskbar-clear" ? DebugTaskbar.Clear(app, folder, Cover()) : task == "--pins" ? DebugPins.Run(app, folder) : task == "--windows10" ? DebugPins.Ten(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--windows-bar" ? DebugWindows.Bar(app, folder) : task == "--windows-seam" ? DebugWindows.Seam(app, folder) : task == "--windows-art" ? DebugWindows.Art(app, folder) : task == "--windows-live" ? DebugWindows.Live(app, folder) : task == "--trio" ? TrioTest(app, folder) : task == "--settings" ? SettingsPages(app, folder) : task == "--system" ? SystemTest(app, folder) : task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-search" ? DebugTaskbar.Search(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-notch" ? DebugTaskbar.Notch(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-close" ? DebugTaskbar.Closing(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--covers" ? CoversTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
+        async void Start() => await (task == "--features" ? DebugFeatures.Run(app, folder, args.ElementAtOrDefault(2), (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--opening" ? DebugOpening.Run(app, folder) : task == "--usage" ? DebugUsage.Run(folder) : task == "--lyrics-full" ? DebugLyricsFull.Run(app, folder, Cover(), args.ElementAtOrDefault(2)) : task == "--boxes-live" ? DebugBoxes.Live(app, folder, Cover(), args.ElementAtOrDefault(2)) : task == "--boxes" ? DebugBoxes.Run(app, folder, Cover()) : task == "--song-bar" ? DebugSongBar.Run(app, folder, Cover(), args.ElementAtOrDefault(2) == "tap") : task == "--taskbar-start" ? DebugStartMenu.Run(app, folder, args.ElementAtOrDefault(2), args.ElementAtOrDefault(3)) : task == "--icons" ? DebugIcons.Run(folder) : task == "--arrow" ? DebugPreviews.Arrow(app, folder) : task == "--previews" ? DebugPreviews.Show(app, folder) : task == "--taskbar-clear" ? DebugTaskbar.Clear(app, folder, Cover()) : task == "--pins" ? DebugPins.Run(app, folder) : task == "--windows10" ? DebugPins.Ten(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--windows-bar" ? DebugWindows.Bar(app, folder) : task == "--windows-seam" ? DebugWindows.Seam(app, folder) : task == "--windows-art" ? DebugWindows.Art(app, folder) : task == "--windows-live" ? DebugWindows.Live(app, folder) : task == "--trio" ? TrioTest(app, folder) : task == "--settings" ? SettingsPages(app, folder) : task == "--system" ? SystemTest(app, folder) : task == "--taskbar" ? DebugTaskbar.Draw(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-crash" ? DebugTaskbar.Crash(app, folder) : task == "--taskbar-click" ? DebugTaskbar.Click(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-search" ? DebugTaskbar.Search(app, folder, args.ElementAtOrDefault(2)) : task == "--taskbar-caret" ? DebugTaskbar.Caret(app, folder) : task == "--taskbar-notch" ? DebugTaskbar.Notch(app, folder, (w, name, wait) => Shot(w, folder, name, wait), Cover()) : task == "--taskbar-close" ? DebugTaskbar.Closing(app, folder) : task == "--taskbar-live" ? DebugTaskbar.Live(app, folder) : task == "--shots" ? Draw(app, folder) : task == "--scenes" ? Scenes(app, folder) : task == "--lyrics" ? LyricsTest(app, folder) : task == "--lyrics-screen" ? LyricsScreenTest(app, folder) : task == "--covers" ? CoversTest(app, folder) : task == "--devices" ? Devices(app, folder) : task == "--links" ? Links(app, folder) : Probe(app, folder));
     }
 
     /// <summary>The Trio design: every dot, sizes, opening frame by frame, clicks, and old settings files.</summary>
@@ -134,7 +135,7 @@ internal static class DebugShots
         await Task.Delay(5500);
         Check("and back after it", island.DotLeft.IsVisible);
 
-        foreach (var (kind, view) in new (DotKind, FrameworkElement)[] { (DotKind.Media, island.PlayerView), (DotKind.Calendar, island.CalendarView), (DotKind.Timer, island.CalendarView), (DotKind.Battery, island.ControlsView), (DotKind.Processor, island.SystemView), (DotKind.Memory, island.SystemView), (DotKind.Claude, island.UsageView), (DotKind.Codex, island.UsageView) })
+        foreach (var (kind, view) in new (DotKind, FrameworkElement)[] { (DotKind.Media, island.PlayerView), (DotKind.Calendar, island.CalendarView), (DotKind.Timer, island.TimerView), (DotKind.Battery, island.ControlsView), (DotKind.Processor, island.SystemView), (DotKind.Memory, island.SystemView), (DotKind.Claude, island.UsageView), (DotKind.Codex, island.UsageView) })
         {
             settings.LeftDot = kind;
             await Task.Delay(60);
@@ -369,6 +370,71 @@ internal static class DebugShots
         app.Shutdown();
     }
 
+    /// <summary>Counts what goes online, and can answer as if any song were found.</summary>
+    private sealed class CoverWeb(byte[] picture) : System.Net.Http.HttpMessageHandler
+    {
+        public int Searches, Pictures;
+        protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage ask, CancellationToken stop)
+        {
+            await Task.Delay(60, stop);
+            string address = ask.RequestUri!.ToString();
+            bool search = address.Contains("/search?");
+            if (search) Interlocked.Increment(ref Searches); else Interlocked.Increment(ref Pictures);
+            string term = search ? Uri.UnescapeDataString(address.Split("term=")[1].Split('&')[0]) : "";
+            int cut = term.IndexOf(" by ", StringComparison.Ordinal);
+            string json = cut < 0 ? "{\"results\":[]}" : $"{{\"results\":[{{\"trackName\":\"{term[..(cut + 3)]}\",\"artistName\":\"{term[(cut + 4)..]}\",\"artworkUrl100\":\"https://example.invalid/100x100bb.jpg\"}}]}}";
+            return new() { Content = search ? new System.Net.Http.StringContent(json) : new System.Net.Http.ByteArrayContent(picture) };
+        }
+    }
+
+    /// <summary>HD covers stay in memory only: repeats, going back, no internet, and the old saved ones.</summary>
+    private static async Task CoversKept(List<string> log, string folder)
+    {
+        void Check(bool good, string what) => log.Add($"{(good ? "ok   " : "WRONG")} {what}");
+        var real = HdCovers.Web;
+        var encoder = new JpegBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(new RenderTargetBitmap(1000, 1000, 96, 96, PixelFormats.Pbgra32)));
+        using var picture = new MemoryStream();
+        encoder.Save(picture);
+        var web = new CoverWeb(picture.ToArray());
+        HdCovers.Web = new(web);
+        Task<BitmapSource?> Play(int n) => HdCovers.Find($"Example {n} by", "Someone");
+
+        var same = await Task.WhenAll(Play(1), Play(1), Play(1));
+        Check(same.All(s => s is { PixelWidth: 1000 }) && web.Pictures == 1, $"one song told three times at once: {web.Pictures} download");
+        await Play(1);
+        Check(web.Pictures == 1, $"the song on repeat: still {web.Pictures} download");
+        for (int n = 2; n <= HdCovers.Kept; n++) await Play(n);
+        await Play(1);
+        Check(web.Pictures == HdCovers.Kept, $"back to the first of {HdCovers.Kept} songs: {web.Pictures} downloads");
+        await Play(HdCovers.Kept + 1);
+        await Play(1);
+        Check(web.Pictures == HdCovers.Kept + 1, $"one more song, the last played one stays: {web.Pictures} downloads");
+        await Play(2);
+        Check(web.Pictures == HdCovers.Kept + 2, $"the longest unplayed one had gone and loads again: {web.Pictures} downloads");
+        int searches = web.Searches;
+        bool none = await HdCovers.Find("Unknown", "Nobody") is null;
+        int asked = web.Searches - searches;
+        none &= await HdCovers.Find("Unknown", "Nobody") is null;
+        Check(none && web.Searches - searches == asked, "a song without a match gives no cover and isn't asked twice");
+
+        // A real dead connection, then the web comes back.
+        HdCovers.Web = new(new System.Net.Http.HttpClientHandler { Proxy = new System.Net.WebProxy("http://127.0.0.1:9"), UseProxy = true }) { Timeout = TimeSpan.FromSeconds(10) };
+        Check(await Play(50) is null, "no internet: no sharp cover, the player's stays");
+        Check(await Play(1) is not null, "no internet: a cover still in memory shows");
+        HdCovers.Web = new(web);
+        Check(await Play(50) is not null, "internet back: the same song gets its cover");
+        HdCovers.Web = real;
+
+        string old = Directory.CreateDirectory(Path.Combine(folder, "old covers")).FullName, saved = Path.Combine(old, "0123456789ABCDEF0123.jpg"), other = Path.Combine(old, "holiday.jpg");
+        File.WriteAllText(saved, ""); File.WriteAllText(other, "");
+        HdCovers.RemoveSaved(old);
+        Check(!File.Exists(saved) && File.Exists(other), "old saved covers go, a file that isn't Divi's stays");
+        File.Delete(other);
+        HdCovers.RemoveSaved(old);
+        Check(!Directory.Exists(old), "the empty folder goes too");
+    }
+
     /// <summary>HD covers: which matches are taken and which are refused, then real look-ups of example songs.</summary>
     private static async Task CoversTest(Application app, string folder)
     {
@@ -429,7 +495,8 @@ internal static class DebugShots
         }
         var again = System.Diagnostics.Stopwatch.StartNew();
         await HdCovers.Find(songs[1].Item1, songs[1].Item2);
-        log.Add($"second look-up from the PC: {again.ElapsedMilliseconds} ms");
+        log.Add($"second look-up from memory: {again.ElapsedMilliseconds} ms");
+        await CoversKept(log, folder);
 
         // The size of the cover the current player gives Windows. Only the size: no song or name is written.
         var media = new MediaService(app.Dispatcher);
@@ -910,7 +977,7 @@ internal static class DebugShots
         {
             FrameworkElement light = music ? island.Backdrop : island.AlertGlow;
             var shape = island.Pill.Clip;
-            var spot = light.TransformToAncestor(island.Pill).TransformBounds(new Rect(light.RenderSize));
+            var spot = light.TransformToVisual(island.Pill).TransformBounds(new Rect(light.RenderSize));
             int bare = 0;
             for (double y = 0.5; y < island.Pill.ActualHeight; y++)
                 for (double x = 0.5; x < island.Pill.ActualWidth; x++)

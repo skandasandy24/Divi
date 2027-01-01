@@ -44,7 +44,11 @@ internal static class DebugBoxes
         File.WriteAllLines(Path.Combine(folder, "boxes.txt"), log);
         Environment.Exit(0);
 
-        void Save(Window window, string name)
+        void Save(Window window, string name) => DebugBoxes.Save(window, folder, name);
+    }
+
+    internal static void Save(Window window, string folder, string name)
+    {
         {
             var root = (FrameworkElement)window.Content;
             var picture = new RenderTargetBitmap((int)window.Width, (int)window.Height, 96, 96, PixelFormats.Pbgra32);
@@ -65,6 +69,16 @@ internal static class DebugBoxes
     /// Divi.exe --boxes-live folder: the real bar, the real keys and the real mouse, over a window made here, with example data.
     /// Never presses the power, lock or radio buttons.
     /// </summary>
+    private static List<IntPtr> FolderWindows()
+    {
+        var all = new List<IntPtr>();
+        for (IntPtr w = FindWindowEx(0, 0, "CabinetWClass", null); w != 0; w = FindWindowEx(0, w, "CabinetWClass", null)) all.Add(w);
+        return all;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string? title);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+
     public static async Task Live(Application app, string folder, BitmapSource cover, string? part)
     {
         bool Part(string name) => part is null || part == name;
@@ -212,6 +226,36 @@ internal static class DebugBoxes
             if (part == "stay") await DebugTray.Stays(bar, settings, folder, ours, Check, Shut);
             if (part == "own") await DebugTray.Own(bar, Check, Note);
             if (part == "own2") foreach (string only in new[] { "Spotify", "WhatsApp", "Spotify", "NVIDIA" }) { TaskbarWindow.HideAtOnce = only != "NVIDIA"; await DebugTray.Own(bar, Check, Note, only); }
+            if (part == "explorer")
+            {
+                // A folder in front: its window shares its input with others, unlike most apps.
+                var before = FolderWindows();
+                string place = Directory.CreateDirectory(Path.Combine(folder, "Example folder")).FullName;
+                System.Diagnostics.Process.Start("explorer.exe", $"\"{place}\"");
+                IntPtr window = 0;
+                await Until(() => (window = FolderWindows().Except(before).FirstOrDefault()) != 0, 6000);
+                await Task.Delay(900);
+                if (window == 0) Check(false, "no folder window came");
+                else
+                {
+                    foreach (string how in new[] { "click", "click", "key", "key", "call" })
+                        foreach (var (name, kind) in new[] { ("Sound", BoxKind.Quick), ("Start", BoxKind.Start) })
+                        {
+                            Native.SetForegroundWindow(window);
+                            await Task.Delay(350);
+                            bool there = Native.GetForegroundWindow() == window;
+                            if (how == "click") await DebugTaskbar.Press(DebugTaskbar.Find<System.Windows.Controls.Primitives.ButtonBase>(bar, b => System.Windows.Automation.AutomationProperties.GetName(b).StartsWith(name) && b.IsVisible)!, right: false);
+                            else if (how == "key") await (kind == BoxKind.Start ? Keys(0x5B) : Keys(0x5B, 0x41));
+                            else boxes.Toggle(kind);
+                            await Task.Delay(700);
+                            Check(there && boxes.Now?.Kind == kind && Front(boxes.Now), $"folder in front {there}, {kind} by {how}: open {boxes.Now?.Kind == kind}, went to {boxes.LastLeft}");
+                            if (boxes.Now is not null) boxes.Close(back: true);
+                            await Task.Delay(400);
+                            Check(Native.GetForegroundWindow() == window, "   the folder has the keyboard back");
+                        }
+                    PostMessage(window, 0x10, 0, 0);
+                }
+            }
             if (part == "off")
             {
                 await Opens(BoxKind.Search, "Windows+Q", () => Keys(0x5B, 0x51));

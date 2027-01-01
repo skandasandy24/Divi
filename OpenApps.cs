@@ -198,17 +198,7 @@ public static partial class OpenApps
     public static void Launch(BarApp app)
     {
         Expect(app);
-        Start(app.Picture);
-    }
-
-    public static void Start(string what)
-    {
-        try
-        {
-            if (what.StartsWith(AppList)) Process.Start("explorer.exe", what);
-            else Process.Start(new ProcessStartInfo(what) { UseShellExecute = true });
-        }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { /* Removed, or the user said no to Windows. */ }
+        Start(app.Picture, app.Name);
     }
 
     // ---- Pictures and names from Windows ------------------------------------

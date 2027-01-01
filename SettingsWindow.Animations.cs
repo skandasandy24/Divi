@@ -94,7 +94,7 @@ public partial class SettingsWindow
 
     private void Play(AnimationCard card)
     {
-        if (_noPainter || card.Style == WindowAnimation.Off || !SystemParameters.ClientAreaAnimation) return;
+        if (_noPainter || card.Style == WindowAnimation.Off || !LightMode.Moves) return;
         if (_playing == card) return;
         if (_playing is { } other) Draw(other, AnimationInfo[(int)other.Style].Still);
         else CompositionTarget.Rendering += PlayFrame;

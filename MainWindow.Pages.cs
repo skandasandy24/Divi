@@ -16,7 +16,7 @@ namespace Divi;
 /// <summary>What the island's pages contain: music, calendar, timer, controls and system stats.</summary>
 public partial class MainWindow
 {
-    internal enum Page { Now, Calendar, Controls, System, Usage }
+    internal enum Page { Now, Shelf, Calendar, Timer, Controls, System, Usage }
 
     private static readonly Color Orange = Color.FromRgb(0xFF, 0xB3, 0x40);
     private static readonly Color Green = Color.FromRgb(0x4C, 0xD9, 0x64);
@@ -28,7 +28,7 @@ public partial class MainWindow
     private readonly Countdown _timer = new();
     private readonly SystemInfo _system = new();
     private readonly DispatcherTimer _usageTimer = new() { Interval = TimeSpan.FromSeconds(10) };
-    private readonly Usage _usage = new();
+    private readonly Usage _usage = new(Usage.Notes);
     private bool _counting, _asking, _askingCodex, _claudeUsage = true, _codexUsage = true;
 
     private Page _page;
@@ -75,7 +75,10 @@ public partial class MainWindow
     private List<(Page Page, string Icon, string Name)> AvailablePages()
     {
         List<(Page, string, string)> pages = [(Page.Now, _settings.Music ? "music-notes" : "clock", "Now")];
-        if (_settings.Calendar || _settings.Timer) pages.Add((Page.Calendar, _settings.Calendar ? "calendar-dots" : "timer", "Calendar and timer"));
+        // Only while something is on it, or it was just emptied.
+        if (_settings.Shelf && (_shelf.Count > 0 || _page == Page.Shelf && _open)) pages.Add((Page.Shelf, "tray", "Shelf"));
+        if (_settings.Calendar) pages.Add((Page.Calendar, "calendar-dots", _settings.Reminders ? "Calendar and reminders" : "Calendar"));
+        if (_settings.Timer) pages.Add((Page.Timer, "timer", "Timer and focus"));
         if (_settings.Controls) pages.Add((Page.Controls, "sliders-horizontal", "Controls"));
         if (_settings.SystemStats) pages.Add((Page.System, "pulse", "System"));
         if (_settings.UsagePage && (_claudeUsage || _codexUsage)) pages.Add((Page.Usage, "gauge", !_codexUsage ? "Claude usage" : !_claudeUsage ? "Codex usage" : "Claude and Codex usage"));
@@ -109,7 +112,7 @@ public partial class MainWindow
     {
         _page = page;
         _monthOpen = false;
-        TimerWheel.StopTyping();
+        StopTyping();
         ShowPageIcon();
         PageOpened();
         Refresh();
@@ -118,6 +121,8 @@ public partial class MainWindow
     private FrameworkElement PageView() => _page switch
     {
         Page.Calendar => _monthOpen && _settings.Calendar ? MonthView : CalendarView,
+        Page.Timer => TimerView,
+        Page.Shelf => ShelfView,
         Page.Controls => ControlsView,
         Page.System => SystemView,
         Page.Usage => UsageView,
@@ -152,7 +157,7 @@ public partial class MainWindow
         _monthOpen = false;
         _statTimer.Stop();
         _usageTimer.Stop();
-        TimerWheel.StopTyping();
+        StopTyping();
         Ribbon.GoTo(DateTime.Today, smooth: false);
     }
 
@@ -169,16 +174,26 @@ public partial class MainWindow
             UpdateTimer();
             ShowAlert(new Icon("timer", 30), "Time's up", $"Your {Minutes(_timer.Length)} timer has finished", Orange, 8);
         }
+        CheckFocus();
+        CheckReminders(now);
+        ShowNextAsk();
 
         bool timing = _timer.Active;
         string clock = Clock(now);
         bool here = timing && !HasDot(DotKind.Timer); // Otherwise its dot counts down.
-        IdleClock.Text = here ? _timer.Text : clock;
-        IdleIcon.Visibility = here ? Visibility.Visible : Visibility.Collapsed;
+        bool focus = !here && _focus.Running;
+        IdleClock.Text = here ? _timer.Text : focus ? _focus.Clock.Text : clock;
+        var ink = focus ? _focus.Part == FocusPart.Break ? DotBreak : DotOrange : Brushes.White;
+        if (IdleClock.Foreground != ink) IdleClock.Foreground = ink;
+        string mark = focus ? FocusIcon : "timer";
+        if (IdleIcon.Kind != mark) IdleIcon.Kind = mark;
+        IdleIcon.Foreground = focus ? ink : DotOrange;
+        IdleIcon.Visibility = here || focus && !FocusHasDot ? Visibility.Visible : Visibility.Collapsed;
         CompactClock.Text = BigClock.Text = HeaderClock.Text = clock;
-        CompactTimer.Text = _timer.Text;
-        CompactTimer.Visibility = here ? Visibility.Visible : Visibility.Collapsed;
-        Bars.Visibility = here ? Visibility.Collapsed : Visibility.Visible;
+        CompactTimer.Text = focus ? _focus.Clock.Text : _timer.Text;
+        CompactTimer.Foreground = focus ? ink : DotOrange;
+        CompactTimer.Visibility = here || focus ? Visibility.Visible : Visibility.Collapsed;
+        Bars.Visibility = here || focus ? Visibility.Collapsed : Visibility.Visible;
         HeaderClock.Visibility = _view == TodayView ? Visibility.Collapsed : Visibility.Visible;
         DateText.Text = now.ToString("dddd, d MMMM");
         if (timing) TimerText.Text = _timer.Text;
@@ -273,7 +288,7 @@ public partial class MainWindow
     /// <summary>Takes a picture of the song that is leaving and slides it out, while the new one slides in.</summary>
     private void LeaveGhost()
     {
-        if (!SystemParameters.ClientAreaAnimation || SongPanel.ActualWidth < 1) return;
+        if (!LightMode.Moves || SongPanel.ActualWidth < 1) return;
         double dots = VisualTreeHelper.GetDpi(this).DpiScaleX * _settings.PillSize;
         var size = new Rect(0, 0, SongPanel.ActualWidth, SongPanel.ActualHeight);
         var picture = new DrawingVisual();
@@ -293,7 +308,7 @@ public partial class MainWindow
 
     private static void SlideIn(UIElement element, double from, int delay)
     {
-        if (!SystemParameters.ClientAreaAnimation) return;
+        if (!LightMode.Moves) return;
         // Start values first, or the new song would flash in place during the delay.
         var shift = new TranslateTransform(from, 0);
         element.RenderTransform = shift;
@@ -305,7 +320,7 @@ public partial class MainWindow
 
     private static void Pop(UIElement element, double from)
     {
-        if (!SystemParameters.ClientAreaAnimation) return;
+        if (!LightMode.Moves) return;
         var scale = new ScaleTransform();
         element.RenderTransform = scale;
         var grow = new DoubleAnimation(from, 1, TimeSpan.FromMilliseconds(380)) { EasingFunction = new BackEase { Amplitude = 0.5, EasingMode = EasingMode.EaseOut } };
@@ -324,7 +339,7 @@ public partial class MainWindow
 
     private void UpdateBars()
     {
-        bool moving = _view == CompactView && !_timer.Active && IsVisible && !_away;
+        bool moving = _view == CompactView && !_timer.Active && !_focus.Running && IsVisible && !_away;
         _barTimer.IsEnabled = moving;
         if (!IsDemo) Audio.Listening = moving && _settings.SoundBars;
     }
@@ -367,7 +382,7 @@ public partial class MainWindow
     /// <summary>The month takes the place of the ribbon and the timer, until a day is picked or the island closes.</summary>
     internal void ShowMonth(bool show)
     {
-        TimerWheel.StopTyping();
+        StopTyping();
         _monthOpen = show;
         if (show) MonthDays.Open(Ribbon.Day, Ribbon.Today);
         Refresh();
@@ -437,18 +452,13 @@ public partial class MainWindow
     {
         TimerWheel.Changed += () => StartButton.IsEnabled = TimerWheel.Time > TimeSpan.Zero;
         TimerWheel.Accepted += StartFromWheel;
-        // Divi never takes the keyboard, except here: borrow it while typing and hand it back.
         TimerWheel.TypingWanted += () =>
         {
             if (IsDemo) return;
-            _typedBefore = Native.GetForegroundWindow();
-            Native.SetForegroundWindow(new WindowInteropHelper(this).Handle);
+            BorrowKeyboard();
             TimerWheel.Focus();
         };
-        TimerWheel.TypingEnded += () =>
-        {
-            if (!IsDemo && Native.GetForegroundWindow() == new WindowInteropHelper(this).Handle) Native.SetForegroundWindow(_typedBefore);
-        };
+        TimerWheel.TypingEnded += ReturnKeyboard;
     }
 
     private void PauseTimer_Click(object sender, RoutedEventArgs e) { _timer.TogglePause(); UpdateTimer(); }
@@ -496,6 +506,7 @@ public partial class MainWindow
         bool first = !_batteryKnown;
         _battery = now;
         _batteryKnown = true;
+        UpdateLight();
 
         HeaderBattery.Visibility = HeaderBatteryIcon.Visibility = now is null ? Visibility.Collapsed : Visibility.Visible;
         if (now is not { } b) return;

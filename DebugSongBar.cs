@@ -28,7 +28,7 @@ internal static class DebugSongBar
             island.GoTo(MainWindow.Page.Now);
             await Task.Delay(1500);
             await Try("island", island, island.SeekBar, () => island.ElapsedText.Text, () => island.Pill.IsMouseOver);
-            screen = new LyricsScreen(island.Media, settings);
+            screen = new LyricsScreen(island.Media);
             screen.Show();
             await Task.Delay(1500);
             await Try("full screen", screen, screen.SeekNow, () => screen.TimesNow, () => screen.IsVisible);

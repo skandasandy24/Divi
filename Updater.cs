@@ -408,6 +408,9 @@ internal static class Updater
 
         if (Starts(exe)) return true;
         CrashLog.Note($"Update: {Memory.Installed} didn't start, {Running} comes back");
+        // Before the move: afterwards .NET can't load what saving needs from this file any more.
+        (Memory.Failed, Memory.Installed, Memory.Program) = (Memory.Installed, "", "");
+        Save();
         for (int i = 0; i < 20; i++)
         {
             try
@@ -418,8 +421,6 @@ internal static class Updater
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Thread.Sleep(500); }
         }
-        (Memory.Failed, Memory.Installed, Memory.Program) = (Memory.Installed, "", "");
-        Save();
         try { Process.Start(new ProcessStartInfo(File.Exists(exe) ? exe : Environment.ProcessPath!) { UseShellExecute = false })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception) { }
         return true;

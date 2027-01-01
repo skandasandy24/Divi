@@ -113,12 +113,12 @@ internal sealed class WindowPreviews : Window
         if (_button is null) return;
         _button = null;
         _panel.IsHitTestVisible = false;
-        if (now || !SystemParameters.ClientAreaAnimation) { End(); return; }
+        if (now || !LightMode.Moves) { End(); return; }
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110));
         fade.Completed += (_, _) => { if (_button is null) End(); };
         BeginAnimation(ShownProperty, fade);
 
-        void End() { BeginAnimation(ShownProperty, null); SetValue(ShownProperty, 0.0); Clear(); Hide(); }
+        void End() { BeginAnimation(ShownProperty, null); SetValue(ShownProperty, 0.0); Clear(); Hide(); Tidy.Soon(); }
     }
 
     /// <summary>Windows opened, closed or changed their names while the previews are there.</summary>
@@ -152,7 +152,7 @@ internal sealed class WindowPreviews : Window
         if (!IsVisible) Show();
         Native.PutOnTop(_handle);
         Build();
-        if (SystemParameters.ClientAreaAnimation) BeginAnimation(ShownProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(fresh ? 140 : 60)));
+        if (LightMode.Moves) BeginAnimation(ShownProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(fresh ? 140 : 60)));
         else { BeginAnimation(ShownProperty, null); SetValue(ShownProperty, 1.0); }
     }
 

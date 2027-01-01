@@ -14,14 +14,15 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- Window.ThemeMode is still marked experimental. -->
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
-    <Version>0.16.10</Version>
+    <Version>0.16.12</Version>
+    <StartupObject>Divi.Program</StartupObject>
     <ApplicationIcon>Assets\Divi.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
-    <Resource Include="Assets\Divi.ico;Assets\Divi.png;Assets\Codex.png;Assets\Codex-white.png;Assets\Jost.ttf;Assets\Smear.ps;Assets\Lines.ps" />
+    <Resource Include="Assets\Divi.ico;Assets\Divi.png;Assets\Codex.png;Assets\Codex-white.png" />
   </ItemGroup>
 
   <ItemGroup>

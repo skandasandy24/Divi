@@ -73,6 +73,7 @@ public partial class MainWindow
             _sceneNumber++;
             _scene = _loose = _joined = _gone = false;
             _fullApp = null;
+            PutAskBack();
             _alert = null;
             _alertOver.Stop();
             SetOpen(false);

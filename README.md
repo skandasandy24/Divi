@@ -8,7 +8,7 @@
 
 A small pill at the top of the screen shows the time, your music and short alerts,<br>and opens into a control center when you click it. Its own taskbar comes with it, if you like.
 
-[![Download](https://img.shields.io/badge/Download-Divi%20for%20Windows-7c3aed?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/skandasandy24/Divi/releases/download/v0.16.10/Divi-0.16.10.zip)
+[![Download](https://img.shields.io/badge/Download-Divi%20for%20Windows-7c3aed?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/skandasandy24/Divi/releases/download/v0.16.12/Divi-0.16.12.zip)
 &nbsp;
 [![Latest release](https://img.shields.io/github/v/release/skandasandy24/Divi?style=for-the-badge&label=latest&color=1f2937)](../../releases/latest)
 
@@ -83,7 +83,6 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 **Music**
 - A big cover with its colours moving behind it, playback buttons and bars that follow the sound
 - Lyrics in English letters, in the island or full screen with the cover softly behind them
-- An effects button in the full screen lyrics: the words pop up one by one on a wall of lines, white on black or black on white
 - A letters button in the full screen lyrics: English letters or the song's own
 - Drag the progress bar to move in the song
 
@@ -108,7 +107,7 @@ Off until you turn it on. The Windows taskbar comes back when you switch it off 
 
 ## Download
 
-1. **[Download Divi for Windows](https://github.com/skandasandy24/Divi/releases/download/v0.16.10/Divi-0.16.10.zip)** (a ZIP file).
+1. **[Download Divi for Windows](https://github.com/skandasandy24/Divi/releases/download/v0.16.12/Divi-0.16.12.zip)** (a ZIP file).
 2. Right-click the ZIP and choose **Extract All**.
 3. Open `Divi.exe` in the new folder. Nothing needs to be installed.
 
@@ -134,6 +133,6 @@ Needs Windows 10 (2004) or newer and the .NET 10 SDK.
 
 To make the single-file `Divi.exe` that goes in the ZIP:
 
-    dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish
+    dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
 
-Uses Phosphor Icons and the Jost font, see `THIRD-PARTY.txt`.
+Uses Phosphor Icons, see `THIRD-PARTY.txt`.

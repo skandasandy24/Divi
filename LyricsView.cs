@@ -63,7 +63,7 @@ public sealed class LyricsView : FrameworkElement
     {
         if (_at.Target == line && !jump) return;
         _at.Target = line;
-        if (jump || !SystemParameters.ClientAreaAnimation)
+        if (jump || !LightMode.Moves)
         {
             _at.Snap();
             InvalidateVisual();

@@ -57,18 +57,19 @@ internal sealed partial class BoxWindow : Window
         _settings.PropertyChanged += OnSetting;
         Deactivated += (_, _) => { if (!_demo && !_ending && !MenuOpen && !Waiting) _boxes.Left(this); };
         SourceInitialized += (_, _) => _handle = new WindowInteropHelper(this).Handle;
-        Closed += (_, _) => { _settings.PropertyChanged -= OnSetting; LeaveAll(); CompositionTarget.Rendering -= OnFrame; _glass?.Dispose(); _glass = null; };
+        Closed += (_, _) => { _settings.PropertyChanged -= OnSetting; LightMode.Changed -= UseGlass; LeaveAll(); CompositionTarget.Rendering -= OnFrame; _glass?.Dispose(); _glass = null; };
         LayoutUpdated += (_, _) => PlaceGlass();
+        LightMode.Changed += UseGlass;
     }
 
     private BoxLook MakeLook() => new(_settings);
 
-    private double Wide => Kind switch { BoxKind.Start or BoxKind.Search => 620, BoxKind.Hidden => 306, BoxKind.Quick => 384, _ => 392 };
+    private double Wide => Kind switch { BoxKind.Start or BoxKind.Search => 620, BoxKind.Hidden => 306, BoxKind.Quick => 384, BoxKind.Clipboard => 420, _ => 392 };
 
     private void Build()
     {
         LeaveAll();
-        var parts = Kind switch { BoxKind.Start => StartParts(), BoxKind.Search => SearchParts(), BoxKind.Hidden => HiddenParts(), BoxKind.Quick => QuickParts(), _ => NewsParts() };
+        var parts = Kind switch { BoxKind.Start => StartParts(), BoxKind.Search => SearchParts(), BoxKind.Hidden => HiddenParts(), BoxKind.Quick => QuickParts(), BoxKind.Clipboard => ClipboardParts(), _ => NewsParts() };
         _body = _look.Assemble(parts, Wide);
         _body.HorizontalAlignment = HorizontalAlignment.Center;
         _body.VerticalAlignment = VerticalAlignment.Bottom;
@@ -111,7 +112,7 @@ internal sealed partial class BoxWindow : Window
 
     private void UseGlass()
     {
-        if (_look.Blurred) { _glass ??= GlassPane.Create(); PlaceGlass(); }
+        if (_look.Blurred && !LightMode.Now) { _glass ??= GlassPane.Create(); PlaceGlass(); }
         else { _glass?.Dispose(); _glass = null; }
     }
 
@@ -160,14 +161,14 @@ internal sealed partial class BoxWindow : Window
     /// </summary>
     public void Prepare()
     {
-        if (SystemParameters.ClientAreaAnimation) _all.Opacity = 0;
+        if (LightMode.Moves) _all.Opacity = 0;
     }
 
     public void Begin()
     {
         UseGlass();
         Focus1();
-        if (!SystemParameters.ClientAreaAnimation) return;
+        if (!LightMode.Moves) return;
         // Drawn once unseen, so that the movement does not begin with a jump over the time that took.
         int drawn = 0;
         TimeSpan last = default;
@@ -219,7 +220,7 @@ internal sealed partial class BoxWindow : Window
         _ending = true;
         if (_menu is not null) _menu.IsOpen = false;
         IsHitTestVisible = false;
-        if (now || !SystemParameters.ClientAreaAnimation) { Close(); return; }
+        if (now || !LightMode.Moves) { Close(); return; }
         FollowGlass(); // It goes together with the box.
         if (_look.Attached)
         {
@@ -276,13 +277,25 @@ internal sealed partial class BoxWindow : Window
 
 #if DEBUG
     internal string[] Found => [.. _rows.Select(r => r.What.Name)];
+    internal Button? Row(string name)
+    {
+        return Look1(_body);
+        Button? Look1(DependencyObject at)
+        {
+            if (at is Button b && System.Windows.Automation.AutomationProperties.GetName(b) == name) return b;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) if (Look1(VisualTreeHelper.GetChild(at, i)) is { } found) return found;
+            return null;
+        }
+    }
+    internal void Enter1() => Open(_rows[Math.Max(0, _chosen)].What);
     internal void OpenMixer() => _openMixer?.Invoke(true);
     internal void Type(string text) { if (_input is not null) _input.Text = text; }
 #endif
 
     private void Open(Found what)
     {
+        if (what.Do is { } act) { act(); return; }
         _boxes.Close();
-        if (!_demo && !BoxData.Demo) OpenApps.Start(what.Open);
+        if (!_demo && !BoxData.Demo) OpenApps.Start(what.Open, what.Name);
     }
 }

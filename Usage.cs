@@ -23,12 +23,26 @@ public sealed record UsageNumbers(long FiveHours, long SevenDays, IReadOnlyList<
 
 /// <summary>
 /// Counts what Claude Code and Codex used, from the session files they keep on this PC. Takes only
-/// numbers and times out of them. Each file is read once, and after that only what was added.
+/// numbers and times out of them. Each file is read once, and after that only what was added, also after Divi was
+/// closed: how far each was read and what was counted is kept in %LOCALAPPDATA%\Divi\usage.dat. Numbers only.
 /// </summary>
-public sealed class Usage
+/// <param name="notes">Where that is kept. Without a place, nothing is.</param>
+public sealed class Usage(string? notes = null)
 {
-    private readonly Dictionary<string, long> _readTo = [];
-    private readonly Dictionary<string, (DateTime At, long Tokens)> _answers = [];
+    public static string Notes => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Divi", "usage.dat");
+
+    private const int Format = 1;
+    private static readonly TimeSpan SaveAgain = TimeSpan.FromMinutes(5);
+
+    /// <param name="To">How far it was read.</param>
+    /// <param name="End">A number made of the last bytes before that. Another one means another file in its place.</param>
+    private readonly record struct Place(long To, ulong End);
+
+    // Files and answers by a number made of their name, which can't be turned back into it.
+    private readonly Dictionary<ulong, Place> _readTo = [];
+    private readonly Dictionary<ulong, (DateTime At, long Tokens)> _answers = [];
+    private bool _loaded, _changed;
+    private DateTime _saved;
     private (DateTime At, DateTime Resets, bool Short)? _limit;
     private DateTime _lastAnswer;
 
@@ -37,10 +51,17 @@ public sealed class Usage
     {
         var now = DateTime.UtcNow;
         var week = now.AddDays(-7);
+        bool first = !_loaded;
+        if (first) { _loaded = true; Load(); }
         try
         {
             var folder = new DirectoryInfo(Path.Combine(Connections.Home, ".claude", "projects"));
-            foreach (var file in folder.EnumerateFiles("*.jsonl", SearchOption.AllDirectories).Where(f => f.LastWriteTimeUtc > week))
+            var files = folder.EnumerateFiles("*.jsonl", SearchOption.AllDirectories).Where(f => f.LastWriteTimeUtc > week).ToList();
+            // A file that was written anew may take answers with it: then everything is counted again.
+            var here = files.Select(f => Number(f.FullName)).ToHashSet();
+            if (files.Any(f => Replaced(f, first))) Forget();
+            foreach (ulong gone in _readTo.Keys.Where(k => !here.Contains(k)).ToList()) { _readTo.Remove(gone); _changed = true; }
+            foreach (var file in files)
             {
                 try { ReadNew(file.FullName); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Busy. Next time. */ }
@@ -49,6 +70,7 @@ public sealed class Usage
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* No Claude on this PC. */ }
 
         foreach (var old in _answers.Where(a => a.Value.At < week).Select(a => a.Key).ToList()) _answers.Remove(old);
+        if (_changed && now - _saved > SaveAgain) { Save(); (_changed, _saved) = (false, now); }
         // An answer after the limit means that it no longer applies.
         var limit = _limit is { } l && l.Resets > now && l.At >= _lastAnswer ? _limit : null;
         var (claude, at) = Claude(Path.Combine(Connections.Home, ".claude.json"));
@@ -95,7 +117,8 @@ public sealed class Usage
     private void ReadNew(string path)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        long done = _readTo.GetValueOrDefault(path);
+        ulong name = Number(path);
+        long done = _readTo.GetValueOrDefault(name).To;
         if (file.Length < done) done = 0;
         if (file.Length == done) return;
         file.Position = done;
@@ -119,7 +142,90 @@ public sealed class Usage
             held -= start;
             Buffer.BlockCopy(buffer, start, buffer, 0, held);
         }
-        _readTo[path] = done;
+        _readTo[name] = new(done, EndOf(file, done));
+        _changed = true;
+    }
+
+    /// <summary>FNV-1a: always the same number for the same bytes, also the next time Divi runs.</summary>
+    private static ulong Number(ReadOnlySpan<byte> bytes)
+    {
+        ulong number = 14695981039346656037;
+        foreach (byte one in bytes) number = (number ^ one) * 1099511628211;
+        return number;
+    }
+
+    private static ulong Number(string text) => Number(System.Text.Encoding.UTF8.GetBytes(text));
+
+    private static ulong EndOf(FileStream file, long to)
+    {
+        var last = new byte[(int)Math.Min(256, to)];
+        file.Position = to - last.Length;
+        file.ReadExactly(last);
+        return Number(last);
+    }
+
+    /// <param name="look">Also when its length is the same.</param>
+    private bool Replaced(FileInfo info, bool look)
+    {
+        if (!_readTo.TryGetValue(Number(info.FullName), out var place) || !look && info.Length == place.To) return false;
+        try
+        {
+            using var file = new FileStream(info.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return file.Length < place.To || EndOf(file, place.To) != place.End;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } // Busy. Next time.
+    }
+
+    // ---- Kept until the next time -------------------------------------------
+
+    private void Forget()
+    {
+        _readTo.Clear();
+        _answers.Clear();
+        (_limit, _lastAnswer, _changed) = (null, default, true);
+    }
+
+    private void Load()
+    {
+        if (notes is null) return;
+        try
+        {
+            if (!File.Exists(notes)) return;
+            using var from = new BinaryReader(new MemoryStream(File.ReadAllBytes(notes)));
+            if (from.ReadInt32() != Format) return;
+            for (int left = from.ReadInt32(); left > 0; left--) _readTo[from.ReadUInt64()] = new(from.ReadInt64(), from.ReadUInt64());
+            for (int left = from.ReadInt32(); left > 0; left--) _answers[from.ReadUInt64()] = (Time(from.ReadInt64()), from.ReadInt64());
+            _lastAnswer = Time(from.ReadInt64());
+            if (from.ReadBoolean()) _limit = (Time(from.ReadInt64()), Time(from.ReadInt64()), from.ReadBoolean());
+            if (from.ReadInt32() != Format) Forget(); // Cut off somewhere.
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { Forget(); } // Counted anew.
+
+        static DateTime Time(long ticks) => new(ticks, DateTimeKind.Utc);
+    }
+
+    private void Save()
+    {
+        if (notes is null) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(notes)!);
+            string next = notes + ".new";
+            using (var to = new BinaryWriter(File.Create(next)))
+            {
+                to.Write(Format);
+                to.Write(_readTo.Count);
+                foreach (var (name, place) in _readTo) { to.Write(name); to.Write(place.To); to.Write(place.End); }
+                to.Write(_answers.Count);
+                foreach (var (id, answer) in _answers) { to.Write(id); to.Write(answer.At.Ticks); to.Write(answer.Tokens); }
+                to.Write(_lastAnswer.Ticks);
+                to.Write(_limit is not null);
+                if (_limit is { } limit) { to.Write(limit.At.Ticks); to.Write(limit.Resets.Ticks); to.Write(limit.Short); }
+                to.Write(Format);
+            }
+            File.Move(next, notes, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Then it is counted again next time.
     }
 
     private void ReadLine(ReadOnlyMemory<byte> line)
@@ -148,12 +254,12 @@ public sealed class Usage
             if (!message.TryGetProperty("id", out var id) || id.GetString() is not { } key) return;
             // One answer is written in several pieces that all repeat its usage, so the id counts it once.
             // Text that is only read again from Claude's cache is left out: it would hide everything else.
-            long tokens = Number("input_tokens") + Number("output_tokens") + Number("cache_creation_input_tokens");
+            long tokens = Count("input_tokens") + Count("output_tokens") + Count("cache_creation_input_tokens");
             if (tokens == 0) return;
-            _answers[key] = (at, tokens);
+            _answers[Number(key)] = (at, tokens);
             if (at > _lastAnswer) _lastAnswer = at;
 
-            long Number(string name) => usage.TryGetProperty(name, out var value) && value.TryGetInt64(out long number) ? number : 0;
+            long Count(string name) => usage.TryGetProperty(name, out var value) && value.TryGetInt64(out long number) ? number : 0;
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { /* Not a line this knows. */ }
     }

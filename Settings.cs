@@ -87,8 +87,6 @@ public sealed class Settings : INotifyPropertyChanged
     public bool LyricsShown { get; set => Set(ref field, value); }
     /// <summary>Lyrics in the song's own script instead of English letters.</summary>
     public bool LyricsOriginal { get; set => Set(ref field, value); }
-    /// <summary>The look of the lyrics on the whole screen.</summary>
-    public LyricsEffect LyricsEffect { get; set => Set(ref field, Enum.IsDefined(value) ? value : LyricsEffect.None); }
     public bool Calendar { get; set => Set(ref field, value); } = true;
     public bool Timer { get; set => Set(ref field, value); } = true;
     public bool TimerSound { get; set => Set(ref field, value); } = true;
@@ -105,6 +103,14 @@ public sealed class Settings : INotifyPropertyChanged
     public bool Discord { get; set => Set(ref field, value); }
     /// <summary>The user's own app on Discord's developer page. Digits only, not a secret.</summary>
     public string DiscordAppId { get; set => Set(ref field, new string((value ?? "").Where(char.IsAsciiDigit).Take(24).ToArray())); } = "";
+
+    /// <summary>Files dragged to the island wait there until they are needed.</summary>
+    public bool Shelf { get; set => Set(ref field, value); } = true;
+    /// <summary>The list and the field on the calendar page. Reminders written in Search work without it too.</summary>
+    public bool Reminders { get; set => Set(ref field, value); } = true;
+    /// <summary>In minutes.</summary>
+    public int FocusWork { get; set => Set(ref field, Math.Clamp(value, 5, 90)); } = 25;
+    public int FocusBreak { get; set => Set(ref field, Math.Clamp(value, 5, 30)); } = 5;
 
     // Side sliders
     public bool VolumeSlider { get; set => Set(ref field, value); } = true;
@@ -163,12 +169,18 @@ public sealed class Settings : INotifyPropertyChanged
     // Boxes: Start, Search, hidden icons, quick settings and notifications
     /// <summary>Divi's own boxes instead of the ones from Windows.</summary>
     public bool DiviBoxes { get; set => Set(ref field, value); } = true;
+    /// <summary>The clipboard button on the bar, with the last things that were copied. Kept in memory only.</summary>
+    public bool ClipboardHistory { get; set => Set(ref field, value); } = true;
     /// <summary>Apps pinned in Divi's Start. Null while Windows' own pins are used.</summary>
     public List<string>? StartPins { get; set => Set(ref field, value); }
 
     // General
     /// <summary>Look for a new version on GitHub once a day, and say so.</summary>
     public bool UpdateAlerts { get; set => Set(ref field, value); } = true;
+    /// <summary>Less to draw and less to ask, see LightMode.</summary>
+    public LightChoice LightMode { get; set => Set(ref field, Enum.IsDefined(value) ? value : default); }
+    /// <summary>Light mode was suggested on a PC that it suits. That is done only once.</summary>
+    public bool LightSuggested { get; set => Set(ref field, value); }
     public bool AutoHide { get; set => Set(ref field, value); }
     /// <summary>The island never goes away: no auto-hide, and it stays during games and fullscreen apps.</summary>
     public bool IslandAlways { get; set => Set(ref field, value); }

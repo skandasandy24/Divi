@@ -110,6 +110,7 @@ internal sealed partial class BoxWindow
     private async Task Find(string text)
     {
         int mine = ++_asked;
+        _copied = false;
         if (text == "") { ShowInMiddle(null); return; }
         var apps = await BoxData.FindApps(text);
         if (mine != _asked || _ending) return;
@@ -134,6 +135,24 @@ internal sealed partial class BoxWindow
             if (list.Children.Count > 0) heading.Margin = new(0, 12, 0, 4);
             list.Children.Add(heading);
             foreach (var one in some) { var row = Row(one); _rows.Add((row, one)); list.Children.Add(row); }
+        }
+        if (Calculator.Of(text) is { } answer)
+        {
+            list.Children.Add(_look.Heading("Answer"));
+            var (row, copy) = AnswerRow(answer);
+            _rows.Add((row, new(answer.Text, "", "", Do: copy)));
+            list.Children.Add(row);
+        }
+        if (Reminders.Parse(text, DateTime.Now, _settings.Clock24) is { } reminder)
+        {
+            string when = $"{Reminders.DayName(reminder.When, DateTime.Now)}, {reminder.When.ToString(_settings.Clock24 ? "HH:mm" : "h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}";
+            var found = new Found(reminder.Text, when, "", "bell", () => { _boxes.Close(back: true); Reminders.Add(reminder); });
+            var heading = _look.Heading("Reminder");
+            if (list.Children.Count > 0) heading.Margin = new(0, 12, 0, 4);
+            list.Children.Add(heading);
+            var row = Row(found, menu: false, hint: "Enter sets it");
+            _rows.Add((row, found));
+            list.Children.Add(row);
         }
         Group("Apps", apps.Take(5));
         Group("Settings", pages);
@@ -164,13 +183,51 @@ internal sealed partial class BoxWindow
         row.BringIntoView(new(0, -28, Math.Max(1, row.ActualWidth), row.ActualHeight + 56)); // Clear of the soft edges.
     }
 
-    private Button Row(Found what, bool menu = true)
+    /// <summary>Stays true while more is found for the same words, so the answer keeps saying that it was copied.</summary>
+    private bool _copied;
+
+    /// <summary>The result of a sum, large. Enter or a click copies it.</summary>
+    private (Button Row, Action Copy) AnswerRow(Answer answer)
+    {
+        var sum = new Icon("calculator", 26) { Foreground = _look.AccentBrush, Margin = new(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
+        var number = _look.Text(answer.Text, 26, strong: true);
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _look.Text(answer.Asked, 12.5, dim: true), number } };
+        var chip = Chip(_copied ? "Copied" : "Enter copies", out var said);
+        var line = new DockPanel { Height = 66 };
+        DockPanel.SetDock(chip, Dock.Right);
+        line.Children.Add(sum);
+        line.Children.Add(chip);
+        line.Children.Add(words);
+        async void Copy()
+        {
+            if (!_demo && !await ClipboardHistory.Put(() => new DataObject(DataFormats.UnicodeText, answer.Plain))) { said.Text = "Try again"; return; }
+            _copied = true;
+            said.Text = "Copied";
+        }
+        return (_look.Tap(line, Copy, $"{answer.Asked} {answer.Text}", new(14, 0, 12, 0), bare: true, radius: Math.Min(_look.TileRadius, 14), fill: HorizontalAlignment.Stretch), Copy);
+    }
+
+    /// <summary>A few words in a small frame, at the right of a row.</summary>
+    private FrameworkElement Chip(string text, out TextBlock words)
+    {
+        words = _look.Text(text, 11.5);
+        return new Plate { Child = words, Fill = _look.Tile, Shape = _look.TileShape, Radius = _look.TileShape == PlateShape.Round ? 13 : 6, Room = new(11, 5, 11, 5), VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 0, 0) };
+    }
+
+    private Button Row(Found what, bool menu = true, string? hint = null)
     {
         var line = new DockPanel { Height = 44, LastChildFill = true };
         FrameworkElement picture = what.Icon is { } icon ? new Icon(icon, 20) { Width = 28 } : BoxLook.Picture(what.Open, 28);
         picture.Margin = new(0, 0, 12, 0);
         picture.VerticalAlignment = VerticalAlignment.Center;
+        if (what.Do is not null && picture is Icon mark) mark.Foreground = _look.AccentBrush;
         line.Children.Add(picture);
+        if (hint is not null)
+        {
+            var chip = Chip(hint, out _);
+            DockPanel.SetDock(chip, Dock.Right);
+            line.Children.Add(chip);
+        }
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _look.Text(what.Name, 13.5) } };
         if (what.Note != "") words.Children.Add(_look.Text(what.Note, 11.5, dim: true));
         line.Children.Add(words);

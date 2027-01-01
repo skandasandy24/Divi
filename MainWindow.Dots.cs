@@ -21,10 +21,10 @@ public partial class MainWindow
     private (BitmapSource Picture, Brush Brush)? _dotArt;
 
     private bool Trio => _settings.Design == IslandDesign.Trio;
-    private bool HasDot(DotKind kind) => Trio && (_settings.LeftDot == kind || _settings.RightDot == kind);
+    private bool HasDot(DotKind kind) => Trio && (_settings.LeftDot == kind && !Lent(DotLeft) || _settings.RightDot == kind && !Lent(DotRight));
 
     /// <summary>What the dots add to each side of the island, the way they are heading.</summary>
-    private double DotRoom => Trio && _dots.Target > 0 && (_settings.LeftDot, _settings.RightDot) != (DotKind.None, DotKind.None) ? DotGap + DotLeft.Width : 0;
+    private double DotRoom => Trio && _dots.Target > 0 && ((_settings.LeftDot, _settings.RightDot) != (DotKind.None, DotKind.None) || ShelfHasDot || FocusHasDot) ? DotGap + DotLeft.Width : 0;
 
     private void BuildDots()
     {
@@ -52,9 +52,20 @@ public partial class MainWindow
     {
         _hoverDot = null;
         if (_open || _scene) return;
+        if (Lent(dot))
+        {
+            if (ShelfHasDot) { OpenShelf(); return; }
+            _focusTab = true;
+            UpdateFocus();
+            GoTo(Page.Timer);
+            SetOpen(true);
+            return;
+        }
+        if (dot.Kind == DotKind.Timer) { _focusTab = false; UpdateFocus(); }
         GoTo(dot.Kind switch
         {
-            DotKind.Calendar or DotKind.Timer => Page.Calendar,
+            DotKind.Calendar => Page.Calendar,
+            DotKind.Timer => Page.Timer,
             DotKind.Battery => Page.Controls,
             DotKind.Processor or DotKind.Memory => Page.System,
             DotKind.Claude or DotKind.Codex => Page.Usage,
@@ -92,7 +103,7 @@ public partial class MainWindow
     {
         if (!Trio || _gone || IslandOff) return;
         long now = Environment.TickCount64;
-        if ((HasDot(DotKind.Processor) || HasDot(DotKind.Memory)) && !IsDemo && (_loadAt == 0 || now - _loadAt > 2000))
+        if ((HasDot(DotKind.Processor) || HasDot(DotKind.Memory)) && !IsDemo && (_loadAt == 0 || now - _loadAt > LightMode.Wait(2000, 5000)))
         {
             _loadAt = now;
             _load = _dotSystem.ReadLoad();
@@ -102,8 +113,11 @@ public partial class MainWindow
             _dotUsageAt = now;
             UpdateUsage();
         }
-        DotLeft.Show(FaceOf(DotLeft));
-        DotRight.Show(FaceOf(DotRight));
+        foreach (var dot in new[] { DotLeft, DotRight })
+        {
+            dot.Lent = Lent(dot);
+            dot.Show(dot.Lent ? LentFace(dot) : FaceOf(dot));
+        }
     }
 
     private DotFace FaceOf(IslandDot dot)

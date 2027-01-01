@@ -17,7 +17,7 @@ namespace Divi;
 public partial class MainWindow : Window
 {
     private readonly record struct Shape(double Width, double Height, double Radius);
-    private sealed record Alert(UIElement Icon, string Title, string Text, Color Color, Action? Click, bool Glow);
+    private sealed record Alert(UIElement Icon, string Title, string Text, Color Color, Action? Click, bool Glow, (string Name, Action Do)[]? Buttons = null);
 
     private readonly Settings _settings;
     private readonly Dictionary<FrameworkElement, Shape> _shapes = [];
@@ -49,7 +49,6 @@ public partial class MainWindow : Window
     private SettingsWindow? _settingsWindow;
     private TimeSpan _lastFrame;
     private long _atTopSince, _leftTopAt, _atBrightnessSince, _atVolumeSince;
-    private static readonly TimeSpan MouseMoving = TimeSpan.FromMilliseconds(25), MouseResting = TimeSpan.FromMilliseconds(80);
     private Native.CursorPoint _lastCursor;
     private long _cursorMovedAt;
 
@@ -65,9 +64,10 @@ public partial class MainWindow : Window
         Audio = new AudioService(Dispatcher);
         Brightness = new BrightnessService(Dispatcher);
         InitializeComponent();
+        OpenApps.CouldNotOpen += name => Dispatcher.BeginInvoke(() => CouldNotOpen(name));
 
         Views.RenderTransform = _viewsShift;
-        foreach (FrameworkElement view in new[] { IdleView, CompactView, PeekView, SceneView, AlertView, PlayerView, TodayView, CalendarView, MonthView, ControlsView, SystemView, UsageView })
+        foreach (FrameworkElement view in new[] { IdleView, CompactView, PeekView, SceneView, AlertView, DropView, PlayerView, TodayView, CalendarView, MonthView, TimerView, ShelfView, ControlsView, SystemView, UsageView })
         {
             view.HorizontalAlignment = HorizontalAlignment.Center;
             view.VerticalAlignment = VerticalAlignment.Top;
@@ -81,6 +81,7 @@ public partial class MainWindow : Window
 
         BuildPages();
         BuildDots();
+        BuildShelf();
 
         MenuLook.DressAlways(Pill.ContextMenu, _settings);
         _clock.Tick += (_, _) => { UpdateClock(); WatchApps(); Repair(); };
@@ -90,24 +91,41 @@ public partial class MainWindow : Window
         {
             // Reaching for a side slider is not leaving: stay open, and look again on the next tick.
             if (IsDemo) { _collapse.Stop(); return; } // The real mouse must not disturb the test pictures.
-            if (_open && (TimerWheel.InUse || Ribbon.InUse || SeekBar.Held)) return;
+            if (_open && (TimerWheel.InUse || Ribbon.InUse || SeekBar.Held || TypingReminder || _carrying)) return;
             if (_open && (_beside || !_settings.SlidersAtEdges && (_brightnessLevel.InUse || _volumeLevel.InUse))) return;
             _collapse.Stop();
             SetOpen(_keepOpen);
         };
-        _alertOver.Tick += (_, _) => { _alertOver.Stop(); _alert = null; Refresh(); };
+        _alertOver.Tick += (_, _) =>
+        {
+            // Not while the mouse is on its way to a button.
+            if (_view == AlertView && _alert?.Buttons is not null && Pill.IsMouseOver && !IsDemo) { _alertOver.Interval = TimeSpan.FromSeconds(5); return; }
+            _alertOver.Stop();
+            _alert = null;
+            _asked = null;
+            Refresh();
+        };
         _peekOver.Tick += (_, _) => { _peekOver.Stop(); _peek = false; Refresh(); };
         _hoverOpen.Tick += (_, _) =>
         {
             _hoverOpen.Stop();
             if (_hoverDot is { IsMouseOver: true } dot) OpenDot(dot);
-            else if (Pill.IsMouseOver && !_open && _view != AlertView) SetOpen(true);
+            else if (Pill.IsMouseOver && !_open && _view != AlertView && _view != DropView) OpenFromPill();
         };
         _save.Tick += (_, _) => { _save.Stop(); _settings.Save(); };
         Media.Changed += Refresh;
         _settings.PropertyChanged += OnSetting;
 
+        if (SystemInfo.Battery() is { } battery && settings.LightMode != LightChoice.Off) LightMode.Set(settings.LightMode, !battery.PluggedIn);
+        else LightMode.Set(settings.LightMode, false);
+        PaceClocks();
+
         ApplySettings();
+        BuildReminders();
+        // Only now: with light mode on from the start, the island must have its shapes before it is drawn anew.
+        LightMode.Changed += LightChanged;
+        Closed += (_, _) => LightMode.Changed -= LightChanged;
+        if (LightMode.Now) LightChanged();
         _clock.Start();
 
         Loaded += async (_, _) => { if (!IsDemo) await StartServices(); };
@@ -160,7 +178,12 @@ public partial class MainWindow : Window
 
     private void OnSetting(object? sender, PropertyChangedEventArgs e)
     {
-        ApplySettings();
+        if (e.PropertyName == nameof(Settings.LightMode)) UpdateLight();
+        if (e.PropertyName is nameof(Settings.LightSuggested) or nameof(Settings.FocusWork) or nameof(Settings.FocusBreak)) UpdateFocus();
+        else ApplySettings();
+        if (e.PropertyName is nameof(Settings.Reminders) or nameof(Settings.TextSize) or nameof(Settings.Clock24)) ShowReminders();
+        if (e.PropertyName == nameof(Settings.Shelf) && !_settings.Shelf) _shelf.Clear();
+        if (e.PropertyName is nameof(Settings.Design) or nameof(Settings.TextSize) or nameof(Settings.TaskbarLook)) ShowShelf();
         if (IsDemo) return;
         if (e.PropertyName == nameof(Settings.Taskbar)) UpdateTaskbar();
         if (e.PropertyName is nameof(Settings.Taskbar) or nameof(Settings.Island)) UpdateIsland();
@@ -207,10 +230,14 @@ public partial class MainWindow : Window
         _shapes[CompactView] = Sized(212 + 70 * extra, 36 + 12 * extra, 1);
         _shapes[PeekView] = Sized(300 + 80 * extra, 60 + 24 * extra, 1);
         _shapes[SceneView] = Sized(296 + 70 * extra, 60 + 26 * extra, 1);
-        _shapes[AlertView] = Sized(330 + 70 * extra, 66 + 30 * extra, 1);
+        SizeAlert();
+        _shapes[DropView] = Sized(open, 118, 34);
         _shapes[PlayerView] = Sized(open, 60 + song + time, 34);
         _shapes[TodayView] = Sized(open, 130 + 60 * extra, 34);
-        _shapes[CalendarView] = Sized(open, 54 + (_settings.Calendar ? 108 : 0) + (_settings.Timer ? 82 * text : 48), 34);
+        _shapes[CalendarView] = Sized(open, CalendarHeight(Math.Min(ReminderRows, Reminders.All.Count)), 34);
+        ReminderScroll.Height = Math.Min(ReminderRows, Reminders.All.Count) * RowHeight;
+        _shapes[TimerView] = Sized(open, 96 + 86 * text, 34);
+        _shapes[ShelfView] = Sized(open, ShelfHeight(1), 34);
         MonthDays.TextScale = text;
         _shapes[MonthView] = Sized(open, MonthHeight(MonthDays.Rows), 34);
         _shapes[ControlsView] = Sized(open, 118 + 72 * text, 34);
@@ -220,12 +247,13 @@ public partial class MainWindow : Window
             view.Width = shape.Width;
             view.Height = shape.Height;
         }
+        SizeShelf();
         Header.Width = _shapes[TodayView].Width;
 
         // Spare room around the largest view for the spring to overshoot into.
         double gap = IslandShape.TopGap(_settings.Design), scale = _settings.PillSize;
         Stage.Width = _shapes[TodayView].Width + 70;
-        Stage.Height = Math.Max(_shapes.Values.Max(s => s.Height), MonthHeight(6)) + gap + 26;
+        Stage.Height = new[] { _shapes.Values.Max(s => s.Height), MonthHeight(6), _settings.Calendar ? CalendarHeight(ReminderRows) : 0, _settings.Shelf ? ShelfHeight(2) : 0 }.Max() + gap + 26;
         Stage.LayoutTransform = new ScaleTransform(scale, scale);
         Views.Margin = new Thickness(0, gap, 0, 0);
         var player = _shapes[PlayerView];
@@ -236,10 +264,8 @@ public partial class MainWindow : Window
         Top = 0;
 
         Ribbon.Visibility = MonthPanel.Visibility = _settings.Calendar ? Visibility.Visible : Visibility.Collapsed;
-        TimerPanel.Visibility = _settings.Timer ? Visibility.Visible : Visibility.Collapsed;
-        TimerPanel.HorizontalAlignment = _settings.Calendar ? HorizontalAlignment.Right : HorizontalAlignment.Center;
-        DockPanel.SetDock(TimerPanel, _settings.Calendar ? Dock.Right : Dock.Top);
-        if (!_settings.Timer) _timer.Cancel();
+        if (!_settings.Timer) { _timer.Cancel(); if (_focus.Part != FocusPart.Off) { ForgetFocusAsk(); _focus.Stop(); } }
+        UpdateFocus();
         if (!_settings.VolumeSlider) _volumeLevel.Leave();
         if (!_settings.BrightnessSlider) _brightnessLevel.Leave();
 
@@ -249,6 +275,18 @@ public partial class MainWindow : Window
         Refresh();
         AimAt(_view!);
         ApplyShape();
+    }
+
+    /// <summary>
+    /// While only the background moves, everything in front of it is one finished picture: the graphics card doesn't
+    /// draw the cover, the words and the island's edge again for every step. It has the pixels it takes on the screen.
+    /// </summary>
+    private void KeepContent()
+    {
+        bool keep = Backdrop.Moving && !_animating;
+        if (!keep) Kept.CacheMode = null;
+        else if (Kept.CacheMode is not BitmapCache kept || kept.RenderAtScale != _settings.PillSize)
+            Kept.CacheMode = new BitmapCache(_settings.PillSize) { SnapsToDevicePixels = true };
     }
 
     /// <summary>Even whole numbers keep the resting edges sharp. A radius of 1 means fully round ends.</summary>
@@ -274,6 +312,7 @@ public partial class MainWindow : Window
         _fill = backdrop && _view == PlayerView ? Frozen(Color.FromArgb((byte)(alpha * 0.8), 0, 0, 0)) : plain;
         double shown = backdrop && _view == PlayerView ? 1 : 0; // The small island keeps its own colour.
         Backdrop.Moving = shown > 0 && IsVisible && !_away;
+        KeepContent();
         Backdrop.BeginAnimation(OpacityProperty, new DoubleAnimation(shown * (1 - _settings.Transparency * 0.6), TimeSpan.FromMilliseconds(220)));
 
         _outline = null;
@@ -329,7 +368,14 @@ public partial class MainWindow : Window
             Refresh();
             click();
         }
-        else SetOpen(true);
+        else OpenFromPill();
+    }
+
+    /// <summary>What the small island shows is what it opens: with the focus timer in it, that is its page.</summary>
+    private void OpenFromPill()
+    {
+        if (!_open && !_scene && _focus.Running && !_timer.Active) { _focusTab = true; UpdateFocus(); GoTo(Page.Timer); }
+        SetOpen(true);
     }
 
     /// <summary>A slight swell says "you can click this".</summary>
@@ -367,6 +413,7 @@ public partial class MainWindow : Window
         if (open) PageOpened(); else PageClosed();
         Refresh();
         if (!open) GiveBack();
+        if (!open) Tidy.Soon();
     }
 
     internal void KeepOpen(bool keep)
@@ -396,11 +443,8 @@ public partial class MainWindow : Window
     internal void ShowAlert(UIElement icon, string title, string text, Color color, double seconds = 3.5, Action? click = null, bool glow = false)
     {
         if (IslandOff) return; // Nowhere to show it.
-        _alert = new(icon, title, text, color, click, glow);
-        _alertOver.Stop();
-        _alertOver.Interval = TimeSpan.FromSeconds(seconds);
-        _alertOver.Start();
-        Refresh();
+        PutAskBack();
+        Put(new(icon, title, text, color, click, glow), seconds);
     }
 
     /// <summary>
@@ -414,7 +458,7 @@ public partial class MainWindow : Window
         // Every wait below is 200 ms or less from the last move, and a slow look still comes within those.
         long tick = Environment.TickCount64;
         if (raw.X != _lastCursor.X || raw.Y != _lastCursor.Y) { _lastCursor = raw; _cursorMovedAt = tick; }
-        var pace = tick - _cursorMovedAt > 1000 ? MouseResting : MouseMoving;
+        var pace = TimeSpan.FromMilliseconds(tick - _cursorMovedAt > 1000 ? LightMode.Wait(80, 120) : LightMode.Wait(25, 40));
         if (_mouse.Interval != pace) _mouse.Interval = pace;
         var dpi = VisualTreeHelper.GetDpi(this);
         double x = raw.X / dpi.DpiScaleX, y = raw.Y / dpi.DpiScaleY;
@@ -430,6 +474,7 @@ public partial class MainWindow : Window
         if (!atTop) _atTopSince = 0;
         else if (_atTopSince == 0) _atTopSince = now;
         if (atTop && now - _atTopSince >= 40) _leftTopAt = now;
+        WatchDrop(dragging || (Native.GetAsyncKeyState(2) & 0x8000) != 0, atTop, onScreen && fromMiddle < half + 60 && y <= (_height.Target + 40) * _settings.PillSize);
         UpdateAway();
 
         bool busy = dragging || !onScreen || !IsVisible;
@@ -459,7 +504,7 @@ public partial class MainWindow : Window
     internal void UpdateAway()
     {
         if (_scene) return;
-        _away = AutoHiding && !_open && _alert is null && _view != PeekView && Environment.TickCount64 - _leftTopAt > 200;
+        _away = AutoHiding && !_open && !_dropping && _alert is null && _view != PeekView && Environment.TickCount64 - _leftTopAt > 200;
         double target = _away ? -(_shapes[_view!].Height + IslandShape.TopGap(_settings.Design) + (_settings.HidePeek ? -HiddenEdge : 6)) : 0;
         if (_slide.Target == target) return;
         _slide.Target = target;
@@ -508,13 +553,15 @@ public partial class MainWindow : Window
             AlertTitle.Text = alert.Title;
             AlertText.Text = alert.Text;
             AlertTitle.FontWeight = alert.Glow ? FontWeights.Bold : FontWeights.SemiBold;
-            AlertGlow.Fill = alert.Glow ? Glow(alert.Color) : null;
+            AlertGlow.Fill = alert.Glow && !LightMode.Now ? Glow(alert.Color) : null;
+            ShowAlertButtons(alert);
         }
 
         // A paused song stays reachable by hovering, but the resting pill goes back to the clock.
         bool playing = _settings.Music && Media.Track is not null && Media.IsPlaying;
         if (_scene) return;
-        Show(_open ? PageView()
+        Show(_dropping ? DropView
+            : _open ? PageView()
             : _alert is not null ? AlertView
             : _peek && playing ? PeekView
             : playing && !HasDot(DotKind.Media) ? CompactView
@@ -540,7 +587,7 @@ public partial class MainWindow : Window
     }
 
     private bool IsPage(FrameworkElement view) =>
-        view == PlayerView || view == TodayView || view == CalendarView || view == MonthView || view == ControlsView || view == SystemView || view == UsageView;
+        view == PlayerView || view == TodayView || view == CalendarView || view == MonthView || view == TimerView || view == ShelfView || view == ControlsView || view == SystemView || view == UsageView;
 
     private void AimAt(FrameworkElement view)
     {
@@ -594,6 +641,7 @@ public partial class MainWindow : Window
         }
         if (_animating) return;
         _animating = true;
+        KeepContent();
         _lastFrame = TimeSpan.Zero;
         _frameAt = Environment.TickCount64;
         CompositionTarget.Rendering += OnFrame;
@@ -621,6 +669,7 @@ public partial class MainWindow : Window
         {
             CompositionTarget.Rendering -= OnFrame;
             _animating = false;
+            KeepContent();
         }
     }
 
@@ -634,7 +683,7 @@ public partial class MainWindow : Window
         double w = Math.Max(1, _width.Value), h = Math.Max(1, _height.Value);
         double top = IslandShape.TopGap(_settings.Design) + _slide.Value;
         var shape = IslandShape.Build(_settings.Design, new Rect((Stage.Width - w) / 2, top, w, h), _radius.Value);
-        Pill.Clip = shape;
+        Pill.Clip = Backdrop.Shape = shape;
         Body.Draw(shape, _fill, _outline);
         _viewsShift.Y = _slide.Value;
         PlaceDots(w, h, top);
@@ -650,7 +699,7 @@ public partial class MainWindow : Window
         if (_settingsWindow is null)
         {
             _settingsWindow = new SettingsWindow(this, _settings);
-            _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+            _settingsWindow.Closed += (_, _) => { _settingsWindow = null; Tidy.Soon(); };
             _settingsWindow.Show();
         }
         _settingsWindow.Activate();

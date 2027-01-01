@@ -264,7 +264,7 @@ public partial class MainWindow
         else if (attaches && !_joined && !_scene && top > 0 && top < Joins) _joined = true;
 
         if (attaches && _joined) shape = Geometry.Combine(shape, Neck(middle, w, h, Math.Max(0, top)), GeometryCombineMode.Union, null);
-        Pill.Clip = shape;
+        Pill.Clip = Backdrop.Shape = shape;
         if (_leftover.Value > 0.02) shape = new GeometryGroup { FillRule = FillRule.Nonzero, Children = { shape, Leftover(middle, w, _leftover.Value) } };
         Body.Draw(shape, _fill, _outline);
 

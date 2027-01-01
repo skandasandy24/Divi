@@ -25,8 +25,15 @@ public sealed class Mood : FrameworkElement
     /// <summary>The part where the spots drift: about the size of the music page.</summary>
     public Rect Home { get; set { if (field == value) return; field = value; Paint(); } }
 
+    private readonly ImageBrush _fill;
+
+    /// <summary>Drawn in this shape. Without one, it fills all its room.</summary>
+    public Geometry? Shape { get; set { if (field == value) return; field = value; InvalidateVisual(); } }
+
     public Mood()
     {
+        _fill = new(_picture) { Stretch = Stretch.Fill, ViewportUnits = BrushMappingMode.Absolute };
+        RenderOptions.SetBitmapScalingMode(_fill, BitmapScalingMode.HighQuality);
         IsHitTestVisible = false;
         RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality);
         _timer.Tick += (_, _) => Step();
@@ -40,8 +47,8 @@ public sealed class Mood : FrameworkElement
         {
             if (_timer.IsEnabled == value) return;
             _last = Environment.TickCount64;
-            // "Animation effects" is off in Windows settings: only a still picture.
-            _timer.IsEnabled = value && SystemParameters.ClientAreaAnimation;
+            // Light mode, or "Animation effects" is off in Windows settings: only a still picture.
+            _timer.IsEnabled = value && LightMode.Moves;
             if (!_timer.IsEnabled) _change = 1;
             if (value) Paint();
         }
@@ -114,5 +121,11 @@ public sealed class Mood : FrameworkElement
         Paint();
     }
 
-    protected override void OnRender(DrawingContext dc) => dc.DrawImage(_picture, new(0, 0, ActualWidth, ActualHeight));
+    protected override void OnRender(DrawingContext dc)
+    {
+        var room = new Rect(0, 0, ActualWidth, ActualHeight);
+        if (Shape is null) { dc.DrawImage(_picture, room); return; }
+        _fill.Viewport = room;
+        dc.DrawGeometry(_fill, null, Shape);
+    }
 }

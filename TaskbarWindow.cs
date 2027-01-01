@@ -72,6 +72,8 @@ public sealed partial class TaskbarWindow : Window
         SystemEvents.PowerModeChanged += OnPowerChanged;
         NetworkInformation.NetworkStatusChanged += OnNetworkChanged;
 
+        LightMode.Changed += LightChanged;
+        _copies = new(Dispatcher);
         SourceInitialized += (_, _) => Begin();
         Closed += (_, _) => End();
         Build();
@@ -99,18 +101,21 @@ public sealed partial class TaskbarWindow : Window
         Reserve();
         ReadApps();
         ShowNetwork();
-        _watch.Interval = TimeSpan.FromMilliseconds(_settings.TaskbarAutoHide ? 80 : 250);
+        PaceWatch();
         _watch.Start();
         WatchFront();
         PrepareAnimator();
         SlideTo(0);
-        Boxes = new(_settings, _media, _audio, Brightness, _handle, SpotOf, BarTop, keys: true) { OwnMenu = OwnMenu };
+        Boxes = new(_settings, _media, _audio, Brightness, _handle, SpotOf, BarTop, keys: true) { OwnMenu = OwnMenu, Copies = _copies };
+        ShowClipboard();
     }
 
     private void End()
     {
         _closing = true;
         Boxes?.Dispose();
+        _copies.Dispose();
+        LightMode.Changed -= LightChanged;
         _watch.Stop();
         _soon.Stop();
         CompositionTarget.Rendering -= OnFrame;
@@ -151,6 +156,7 @@ public sealed partial class TaskbarWindow : Window
                 ShowNetwork();
                 break;
             case nameof(Settings.TaskbarTransparency): Repaint(); break;
+            case nameof(Settings.ClipboardHistory) or nameof(Settings.DiviBoxes): ShowClipboard(); break;
             case nameof(Settings.Clock24) or nameof(Settings.TaskbarSeconds): ShowTime(); break;
             case nameof(Settings.TaskbarTime) or nameof(Settings.TaskbarDate): ShowTime(); ShowSong(); break;
             case nameof(Settings.TaskbarBattery) or nameof(Settings.TaskbarBatteryStyle): ShowBattery(); break;
@@ -162,9 +168,37 @@ public sealed partial class TaskbarWindow : Window
             case nameof(Settings.TaskbarAutoHide):
                 if (_demo) break;
                 Reserve();
-                _watch.Interval = TimeSpan.FromMilliseconds(_settings.TaskbarAutoHide ? 80 : 250);
+                PaceWatch();
                 break;
         }
+    }
+
+    private readonly ClipboardHistory _copies;
+
+    /// <summary>The button and what is behind it. Without Divi's own boxes there is no place to show the history.</summary>
+    private void ShowClipboard()
+    {
+        bool on = _settings is { ClipboardHistory: true, DiviBoxes: true };
+        _clip.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        if (!_demo && !_closing) _copies.On = on;
+        if (!on && Boxes?.Now?.Kind == BoxKind.Clipboard) Boxes.Close();
+    }
+
+    private void PaceWatch() => _watch.Interval = TimeSpan.FromMilliseconds(_settings.TaskbarAutoHide ? 80 : LightMode.Wait(250, 500));
+
+    private void LightChanged()
+    {
+        if (_closing) return;
+        UseGlass();
+        PrepareAnimator();
+        if (!_demo) PaceWatch();
+    }
+
+    /// <summary>There while something shows through the bar, and gone in light mode.</summary>
+    private void UseGlass()
+    {
+        if (Blurred && !LightMode.Now && !_demo) { _glass ??= GlassPane.Create(); PlaceGlass(); }
+        else { _glass?.Dispose(); _glass = null; }
     }
 
     private void OnDisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() =>
@@ -456,7 +490,7 @@ public sealed partial class TaskbarWindow : Window
     private Rect SpotOf(BoxKind kind)
     {
         UpdateLayout(); // Its theme may have changed a moment ago.
-        FrameworkElement on = kind switch { BoxKind.Hidden => _caret!, BoxKind.Quick => _network, BoxKind.News => _bell, _ => _settings.TaskbarLeft ? _start : _bar };
+        FrameworkElement on = kind switch { BoxKind.Hidden => _caret!, BoxKind.Quick => _network, BoxKind.News => _bell, BoxKind.Clipboard => _clip, _ => _settings.TaskbarLeft ? _start : _bar };
         if (!on.IsVisible) on = _bar;
         var dpi = VisualTreeHelper.GetDpi(this);
         var at = on.PointToScreen(new(0, 0));
@@ -625,8 +659,9 @@ public sealed partial class TaskbarWindow : Window
 
 #if DEBUG
     /// <summary>The real glass, also in a test that otherwise only draws.</summary>
-    internal void UseGlass() { _glass ??= GlassPane.Create(); PlaceGlass(); }
+    internal void RealGlass() { _glass ??= GlassPane.Create(); PlaceGlass(); }
 
+    internal bool ClipboardShown => _clip.IsVisible;
     /// <summary>A made-up battery for test pictures.</summary>
     internal void DemoBattery(int percent, bool pluggedIn) { _demoBattery = (percent, pluggedIn); ShowBattery(); }
 

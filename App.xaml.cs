@@ -17,7 +17,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (Updater.Finish(e.Args) || RealTaskbar.Guard(e.Args) || AppEvents.Forward(e.Args))
+        if (Updater.Finish(e.Args) || AppEvents.Forward(e.Args))
         {
             Environment.Exit(0);
             return;
@@ -55,6 +55,7 @@ public partial class App : Application
         window.TrayMessage += tray.Say;
         Dispatcher.BeginInvoke(QuickControls.KeepStartup, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         Exit += (_, _) => tray.Dispose();
+        Task.Run(() => HdCovers.RemoveSaved());
 
         ThreadPool.RegisterWaitForSingleObject(_openSettings,
             (_, _) => Dispatcher.BeginInvoke(window.OpenSettings), null, Timeout.Infinite, executeOnlyOnce: false);

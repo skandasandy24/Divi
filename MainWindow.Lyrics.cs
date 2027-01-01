@@ -114,10 +114,20 @@ public partial class MainWindow
     {
         var icon = (UIElement)button.Content;
         button.Tag = on;
+        if (WithoutGlow(icon, on, button)) return;
         if (icon.Effect is not DropShadowEffect glow) icon.Effect = glow = new() { Color = Colors.White, ShadowDepth = 0, BlurRadius = 14, Opacity = 0 };
         var time = TimeSpan.FromMilliseconds(180);
         glow.BeginAnimation(DropShadowEffect.OpacityProperty, new DoubleAnimation(on ? 1 : 0, time));
         icon.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : !button.IsEnabled ? 0.22 : button.IsMouseOver ? 0.85 : 0.55, time));
+    }
+
+    /// <summary>In light mode it is only brighter, without the light around it.</summary>
+    private static bool WithoutGlow(UIElement icon, bool on, Button button)
+    {
+        if (!LightMode.Now) return false;
+        icon.BeginAnimation(OpacityProperty, null);
+        icon.Opacity = on ? 1 : !button.IsEnabled ? 0.22 : button.IsMouseOver ? 0.85 : 0.55;
+        return true;
     }
 
     private void Light_Mouse(object sender, System.Windows.Input.MouseEventArgs e) => Light((Button)sender, ((Button)sender).Tag is true);
@@ -155,7 +165,7 @@ public partial class MainWindow
     internal void OpenLyricsScreen()
     {
         if (_screen is not null) { _screen.Activate(); return; }
-        var screen = _screen = new LyricsScreen(Media, _settings);
+        var screen = _screen = new LyricsScreen(Media);
         screen.Front += front =>
         {
             _screenInFront = front;
@@ -167,6 +177,7 @@ public partial class MainWindow
             if (_screen != screen) return;
             _screen = null;
             _screenInFront = false;
+            Tidy.Soon();
             UpdateIsland();
             UpdateLyrics();
         };

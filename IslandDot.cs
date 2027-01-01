@@ -10,7 +10,7 @@ public enum DotKind { None, Media, Calendar, Battery, Timer, Processor, Memory, 
 
 /// <param name="Icon">Shown when there is no text and no picture.</param>
 /// <param name="Ring">0 to 1, or below 0 for no ring.</param>
-internal sealed record DotFace(string Icon, string Text = "", double Ring = -1, Brush? Ink = null, Brush? Art = null, bool Dim = false);
+internal sealed record DotFace(string Icon, string Text = "", double Ring = -1, Brush? Ink = null, Brush? Art = null, bool Dim = false, string Badge = "");
 
 /// <summary>A round little island. It has the island's own colour and outline.</summary>
 public sealed class IslandDot : FrameworkElement
@@ -38,6 +38,8 @@ public sealed class IslandDot : FrameworkElement
     }
 
     internal DotKind Kind { get; set; }
+    /// <summary>It shows something else for now, and is there even if it is switched off.</summary>
+    internal bool Lent { get; set; }
     internal DotFace Now => _face;
 
     protected override int VisualChildrenCount => 1;
@@ -76,7 +78,7 @@ public sealed class IslandDot : FrameworkElement
     /// <param name="amount">0 inside the island, 1 out in its own place.</param>
     internal void Place(double x, double y, double amount)
     {
-        bool seen = Kind != DotKind.None && amount > 0.02;
+        bool seen = (Kind != DotKind.None || Lent) && amount > 0.02;
         Visibility = seen ? Visibility.Visible : Visibility.Hidden;
         if (!seen) return;
         double scale = 0.5 + 0.5 * Math.Min(1, amount), half = Width / 2;
@@ -123,6 +125,15 @@ public sealed class IslandDot : FrameworkElement
                 }
                 dc.DrawGeometry(null, pen, arc);
             }
+        }
+        if (_face.Badge != "")
+        {
+            // At the upper right, a little past the dot.
+            double high = size * 0.44;
+            var number = new FormattedText(_face.Badge, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Face, high * 0.7, Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            double wide = Math.Max(high, number.Width + high * 0.55), left = size + 3 - wide;
+            dc.DrawRoundedRectangle(_face.Ink ?? Brushes.White, null, new(left, -2, wide, high), high / 2, high / 2);
+            dc.DrawText(number, new(left + (wide - number.Width) / 2, -2 + (high - number.Height) / 2));
         }
         if (_face.Text == "") return;
         // Alone it is large, inside a ring it has to fit between its sides.

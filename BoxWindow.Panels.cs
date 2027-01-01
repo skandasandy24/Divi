@@ -342,7 +342,7 @@ internal sealed partial class BoxWindow
         var tick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
         tick.Tick += (_, _) => _ = Read();
         _leave.Add(tick.Stop);
-        _openMixer = open => { if (open != Mixer) _ = Open(open, now: !SystemParameters.ClientAreaAnimation); };
+        _openMixer = open => { if (open != Mixer) _ = Open(open, now: !LightMode.Moves); };
         _ = Open(Mixer, now: true);
         return part;
 
@@ -491,7 +491,7 @@ internal sealed partial class BoxWindow
             line.Children.Add(picture);
             line.Children.Add(away);
             line.Children.Add(words);
-            var card = _look.Tap(line, () => { if (one.AppId != "") Open(new("", "", @"shell:AppsFolder\" + one.AppId)); }, one.Title, new(14, 11, 8, 11), radius: Math.Min(_look.TileRadius, 18), fill: HorizontalAlignment.Stretch);
+            var card = _look.Tap(line, () => { if (one.AppId != "") Open(new(one.App, "", @"shell:AppsFolder\" + one.AppId)); }, one.Title, new(14, 11, 8, 11), radius: Math.Min(_look.TileRadius, 18), fill: HorizontalAlignment.Stretch);
             card.Margin = new(0, 0, 0, 8);
             return card;
         }

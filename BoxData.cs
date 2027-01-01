@@ -12,7 +12,8 @@ namespace Divi;
 
 /// <param name="Open">What to start: a file, a shortcut, a page, or an app in Windows' list of apps.</param>
 /// <param name="Icon">Drawn instead of a picture from Windows.</param>
-internal sealed record Found(string Name, string Note, string Open, string? Icon = null);
+/// <param name="Do">What a click does, instead of opening something.</param>
+internal sealed record Found(string Name, string Note, string Open, string? Icon = null, Action? Do = null);
 
 internal sealed record HiddenApp(string Name, string Path, uint Process, ImageSource? Picture, string Look = "");
 

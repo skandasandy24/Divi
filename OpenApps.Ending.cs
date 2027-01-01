@@ -71,8 +71,12 @@ public static partial class OpenApps
 
     internal static void ShowFile(string path)
     {
-        try { Process.Start("explorer.exe", $"/select,\"{path}\"")?.Dispose(); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException) { }
+        OnShell(() =>
+        {
+            if (SHParseDisplayName(path, IntPtr.Zero, out var item, 0, out _) != 0) return false;
+            try { return SHOpenFolderAndSelectItems(item, 0, IntPtr.Zero, 0) == 0; }
+            finally { Marshal.FreeCoTaskMem(item); }
+        }, () => Path.GetFileName(path));
     }
 
     /// <summary>How the bar remembers the program behind a hidden icon.</summary>

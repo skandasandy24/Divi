@@ -207,6 +207,15 @@
                     <TextBlock Style="{StaticResource Group}" Text="Parts of Divi" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Taskbar}" Content="Divi taskbar" Tag="Takes the place of the Windows taskbar, which comes back when you switch this off or quit Divi" />
                     <CheckBox x:Name="IslandSwitch" Style="{StaticResource Switch}" IsChecked="{Binding Island}" IsEnabled="{Binding Taskbar}" Content="Show the island" Tag="Switch off to use only the taskbar. The island's alerts and greetings don't show then. Needs the Divi taskbar on." />
+                    <TextBlock Style="{StaticResource Group}" Text="Light mode" />
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,0,0,6" Text="For older PCs, or to save battery. No blur, no moving background, no glow and no long animations. Everything else stays." />
+                            <RadioButton x:Name="LightOffChoice" Content="Off" Checked="Light_Checked" />
+                            <RadioButton x:Name="LightBatteryChoice" Content="On battery: on while the charger is unplugged" Checked="Light_Checked" />
+                            <RadioButton x:Name="LightOnChoice" Content="On" Checked="Light_Checked" />
+                        </StackPanel>
+                    </Border>
                     <TextBlock Style="{StaticResource Group}" Text="Clock" />
                     <Border Style="{StaticResource CardBox}">
                         <StackPanel>
@@ -483,7 +492,9 @@
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding HdCovers}" IsEnabled="{Binding Music}" Content="HD covers" Tag="Sharper covers when the player's is small. Looked up on Apple's iTunes search, which sees the song and artist." />
                     <TextBlock Style="{StaticResource Group}" Text="Pages" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Calendar}" Content="Calendar" Tag="Days you can scroll through" />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Timer}" Content="Timer" Tag="Countdown with pause and cancel" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Reminders}" IsEnabled="{Binding Calendar}" Content="Reminders on the calendar page" Tag="You can also write one in Search, like: call mom 6pm" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Timer}" Content="Timer" Tag="Countdown, and a focus timer with breaks" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Shelf}" Content="Shelf" Tag="Drag files to the top of the screen and they wait there. Your originals stay where they are." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding Controls}" Content="Control center" Tag="Wi-Fi, Bluetooth, second screen, microphone, volume and brightness" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding SystemStats}" Content="System" Tag="Processor, memory, storage and network" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsagePage}" Content="Claude and Codex usage" Tag="Their limits, for the ones switched on under Alerts &amp; apps" />
@@ -501,6 +512,7 @@
                         </DockPanel>
                     </Border>
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarMusic}" Content="Media player" Tag="The cover and a pause button while something plays" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding ClipboardHistory}" IsEnabled="{Binding DiviBoxes}" Content="Clipboard" Tag="A button with the last 25 things you copied. Kept in memory only and gone when Divi closes. Passwords from password managers are left out." />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarTime}" Content="Time" Tag="The time at the right of the bar" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarSeconds}" IsEnabled="{Binding TaskbarTime}" Content="Seconds on the clock" Tag="The time with seconds, like 10:59:22" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TaskbarDate}" Content="Date" Tag="The date under the time" />
@@ -593,7 +605,7 @@
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding BatteryAlerts}" Content="Battery alerts" Tag="Charger plugged in or out, and low battery at 20% and 10%" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding DeviceAlerts}" Content="Headphone alerts" Tag="When headphones or speakers connect or disconnect" />
                     <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding UsbAlerts}" Content="USB alerts" Tag="When a USB device is plugged in or taken out. Click the alert to open a drive." />
-                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" IsEnabled="{Binding Timer}" Content="Timer sound" Tag="A soft chime when the time is up" />
+                    <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding TimerSound}" Content="Timer sound" Tag="A soft chime for the timer, the focus timer and reminders" />
                 </StackPanel>
 
                 <!-- Alerts & apps: Apps -->

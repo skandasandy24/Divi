@@ -17,6 +17,7 @@ public partial class MainWindow
         {
             _updates.Interval = TimeSpan.FromMinutes(1);
             TellInstalled();
+            SuggestLight();
             if (!_settings.UpdateAlerts) return;
             // After a failed look, for example offline, it waits an hour.
             if (DateTime.UtcNow - Updater.Memory.LastCheck is var since && (since > TimeSpan.FromDays(1) || since < TimeSpan.Zero || Updater.Releases.Count == 0)

@@ -9,7 +9,7 @@ using System.Windows.Media.Effects;
 namespace Divi;
 
 /// <summary>The boxes that open from the taskbar.</summary>
-public enum BoxKind { Start, Search, Hidden, Quick, News }
+public enum BoxKind { Start, Search, Hidden, Quick, News, Clipboard }
 
 public enum BoxDesign { Aurora, Islands, Notch, Facet }
 
@@ -315,7 +315,7 @@ internal sealed class BoxLook
     {
         var colours = new Grid { Opacity = 1 - Clear, Children = { new Plate { Fill = Fill, Shape = Shape, Radius = Radius } } };
         // A shadow would show through glass and make it dirty.
-        if (Clear <= 0 && !Attached) colours.Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Direction = 270, Opacity = 0.5, Color = Colors.Black };
+        if (Clear <= 0 && !Attached && !LightMode.Now) colours.Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 6, Direction = 270, Opacity = 0.5, Color = Colors.Black };
         var back = new Grid { Children = { colours, new Plate { Edge = Edge, Shape = Shape, Radius = Radius } } };
         Backs.Add(back);
         return back;

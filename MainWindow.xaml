@@ -168,13 +168,24 @@
          Pill is a fixed-size sheet cut to shape by its Clip. Animating the clip needs no layout and no
          pixel rounding, which keeps the movement smooth. -->
     <Grid x:Name="Stage" HorizontalAlignment="Center" VerticalAlignment="Top">
+        <!-- Catches files dragged to the edge of the screen right above and beside the island, only while something is dragged there -->
+        <Border x:Name="DropCatch" Background="#01000000" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top"
+                AllowDrop="True" DragEnter="Files_Over" DragOver="Files_Over" Drop="Files_Drop" />
         <!-- Trio design: behind the island, so they come out from under it -->
         <local:IslandDot x:Name="DotLeft" />
         <local:IslandDot x:Name="DotRight" />
         <local:Shell x:Name="Body" />
+        <!-- The cover's colours, moving slowly behind the music page. Drawn in the island's shape, and not cut to it with
+             the content: that would work out the whole island again for every step. -->
+        <local:Mood x:Name="Backdrop" Opacity="0" />
+        <!-- Its picture begins at the corner of the window, on a whole pixel: that takes something drawn there, even if nobody sees it. -->
+        <Grid x:Name="Kept">
+        <!-- Not the background of Kept itself: that would lie over the dots and take their clicks. -->
+        <Rectangle Fill="Transparent" IsHitTestVisible="False" />
         <Grid x:Name="Pill" Background="Transparent" MouseEnter="Pill_MouseEnter" MouseLeave="Pill_MouseLeave"
               MouseLeftButtonUp="Pill_Click"
-              MouseWheel="Pill_MouseWheel">
+              MouseWheel="Pill_MouseWheel"
+              AllowDrop="True" DragEnter="Files_Over" DragOver="Files_Over" Drop="Files_Drop">
             <Grid.ContextMenu>
                 <ContextMenu Opened="Menu_Opened" Closed="Menu_Closed">
                     <MenuItem Header="Settings" Click="Settings_Click" />
@@ -184,8 +195,6 @@
 
             <!-- Light behind the content. It fills the whole sheet and has no size of its own, so whatever shape
                  the sheet is cut to, the light reaches its edges. Never give these a width, height or margin. -->
-            <!-- The cover's colours, moving slowly behind the music page -->
-            <local:Mood x:Name="Backdrop" Opacity="0" />
             <!-- The app's colour behind a message -->
             <Rectangle x:Name="AlertGlow" IsHitTestVisible="False" Opacity="{Binding Opacity, ElementName=AlertView}" Visibility="{Binding Visibility, ElementName=AlertView}" />
 
@@ -195,6 +204,11 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                         <local:Icon x:Name="IdleIcon" Kind="timer" Size="15" Foreground="#FFB340" VerticalAlignment="Center" Margin="0,0,6,0" />
                         <TextBlock x:Name="IdleClock" FontSize="{DynamicResource ClockFont}" FontWeight="Bold" VerticalAlignment="Center" />
+                        <!-- Files waiting on the shelf, in the designs without dots -->
+                        <StackPanel x:Name="IdleShelf" Orientation="Horizontal" Background="Transparent" Margin="9,0,0,0" Visibility="Collapsed" MouseLeftButtonUp="ShelfMark_Click">
+                            <local:Icon Kind="tray" Size="15" VerticalAlignment="Center" Margin="0,0,3,0" />
+                            <TextBlock x:Name="IdleShelfCount" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
 
@@ -202,8 +216,13 @@
                 <Grid x:Name="CompactView">
                     <Border x:Name="CompactArt" RenderTransformOrigin="0.5,0.5" Width="24" Height="24" CornerRadius="7" Margin="8,0"
                             HorizontalAlignment="Left" VerticalAlignment="Center" />
-                    <TextBlock x:Name="CompactClock" FontSize="{DynamicResource SmallClockFont}" FontWeight="Bold"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="CompactClock" FontSize="{DynamicResource SmallClockFont}" FontWeight="Bold" VerticalAlignment="Center" />
+                        <StackPanel x:Name="CompactShelf" Orientation="Horizontal" Background="Transparent" Margin="8,0,0,0" Visibility="Collapsed" MouseLeftButtonUp="ShelfMark_Click">
+                            <local:Icon Kind="tray" Size="14" VerticalAlignment="Center" Margin="0,0,3,0" />
+                            <TextBlock x:Name="CompactShelfCount" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
                     <TextBlock x:Name="CompactTimer" FontSize="{DynamicResource SmallClockFont}" FontWeight="SemiBold" Foreground="#FFB340"
                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" />
                     <StackPanel x:Name="Bars" Orientation="Horizontal" Height="18" Margin="0,0,14,0"
@@ -237,11 +256,21 @@
                 <Grid x:Name="AlertView">
                     <DockPanel Margin="22,0" VerticalAlignment="Center">
                         <ContentControl x:Name="AlertIcon" Focusable="False" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <StackPanel x:Name="AlertButtons" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" />
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock x:Name="AlertTitle" FontSize="{DynamicResource BodyFont}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                             <TextBlock x:Name="AlertText" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </DockPanel>
+                </Grid>
+
+                <!-- While files are dragged over the island -->
+                <Grid x:Name="DropView">
+                    <Rectangle Margin="14" RadiusX="22" RadiusY="22" Stroke="#90FFFFFF" StrokeThickness="1.6" StrokeDashArray="4 4" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <local:Icon Kind="tray" Size="26" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <TextBlock Text="Drop here" FontSize="{DynamicResource TitleFont}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
 
                 <!-- Music, open -->
@@ -315,31 +344,117 @@
 
                 <!-- Calendar and timer -->
                 <Grid x:Name="CalendarView">
-                    <DockPanel Margin="20,46,20,8">
+                    <DockPanel Margin="20,46,20,12" LastChildFill="False">
                         <local:DayRibbon x:Name="Ribbon" DockPanel.Dock="Top" Height="108" />
-                        <DockPanel>
-                            <StackPanel x:Name="TimerPanel" DockPanel.Dock="Right" VerticalAlignment="Center">
-                                <StackPanel x:Name="TimerSetup" Orientation="Horizontal">
-                                    <local:TimeWheel x:Name="TimerWheel" FontSize="{DynamicResource TimerFont}" VerticalAlignment="Center"
-                                                     ToolTip="Click and type minutes and seconds, or scroll a digit" />
-                                    <Button x:Name="StartButton" Style="{StaticResource TextButton}" Width="66" Margin="12,0,0,0" Background="White" Foreground="Black"
-                                            Content="Start" IsEnabled="False" Click="StartTimer_Click" />
-                                </StackPanel>
-                                <StackPanel x:Name="TimerRunning" Orientation="Horizontal">
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock x:Name="TimerText" FontSize="{DynamicResource TimerFont}" FontWeight="Bold" Foreground="#FFB340" HorizontalAlignment="Right" />
-                                        <TextBlock x:Name="TimerEnds" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" HorizontalAlignment="Right" />
-                                    </StackPanel>
-                                    <Button x:Name="PauseButton" Style="{StaticResource TextButton}" Width="66" Margin="12,0,0,0" Background="White" Foreground="Black" Content="Pause" Click="PauseTimer_Click" />
-                                    <Button Style="{StaticResource TextButton}" Width="60" Margin="6,0,0,0" Content="Cancel" Click="CancelTimer_Click" />
-                                </StackPanel>
-                            </StackPanel>
-                            <StackPanel x:Name="MonthPanel" VerticalAlignment="Center" Margin="6,0,0,0" Background="Transparent"
-                                        MouseLeftButtonDown="MonthTitle_Click" ToolTip="Back to today">
-                                <TextBlock x:Name="MonthTitle" FontSize="{DynamicResource TitleFont}" FontWeight="Bold" TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="DayNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
+                        <DockPanel x:Name="MonthPanel" DockPanel.Dock="Top" Margin="6,2,6,0" Background="Transparent"
+                                   MouseLeftButtonDown="MonthTitle_Click" ToolTip="Back to today">
+                            <TextBlock x:Name="DayNote" DockPanel.Dock="Right" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="MonthTitle" FontSize="{DynamicResource TitleFont}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
+                        <DockPanel x:Name="ReminderPanel" DockPanel.Dock="Top" Margin="0,8,0,0">
+                            <DockPanel DockPanel.Dock="Bottom" Margin="0,4,0,0">
+                                <Button x:Name="ReminderAdd" DockPanel.Dock="Right" Style="{StaticResource TextButton}" Width="58" Margin="8,0,0,0" Background="White" Foreground="Black" Content="Add" Click="ReminderAdd_Click" />
+                                <Border Background="{StaticResource Tile}" CornerRadius="16" MinHeight="32" Cursor="IBeam" MouseLeftButtonDown="ReminderField_Wanted">
+                                    <Grid Margin="13,0">
+                                        <TextBlock x:Name="ReminderHint" Text="New reminder, like: water plants 7pm" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}"
+                                                   VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" Margin="3,0,0,0" />
+                                        <TextBox x:Name="ReminderField" FontSize="{DynamicResource TimeFont}" Foreground="White" CaretBrush="White" SelectionBrush="#80FFFFFF" MaxLength="160"
+                                                 VerticalContentAlignment="Center" AutomationProperties.Name="New reminder" PreviewMouseLeftButtonDown="ReminderField_Wanted"
+                                                 TextChanged="ReminderField_Changed" PreviewKeyDown="ReminderField_Key" LostKeyboardFocus="ReminderField_Left">
+                                            <TextBox.Template>
+                                                <ControlTemplate TargetType="TextBox">
+                                                    <Border Background="Transparent"><ScrollViewer x:Name="PART_ContentHost" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" /></Border>
+                                                </ControlTemplate>
+                                            </TextBox.Template>
+                                        </TextBox>
+                                    </Grid>
+                                </Border>
+                            </DockPanel>
+                            <ScrollViewer x:Name="ReminderScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="Reminders_Wheel">
+                                <StackPanel x:Name="ReminderList" />
+                            </ScrollViewer>
+                        </DockPanel>
+                    </DockPanel>
+                </Grid>
+
+                <!-- A countdown, or work and breaks in turn -->
+                <Grid x:Name="TimerView">
+                    <DockPanel Margin="20,42,20,14">
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center">
+                            <Button x:Name="TimerTab" Style="{StaticResource TextButton}" Width="74" Height="28" Content="Timer" Click="TimerTab_Click" />
+                            <Button x:Name="FocusTab" Style="{StaticResource TextButton}" Width="74" Height="28" Margin="6,0,0,0" Content="Focus" Click="FocusTab_Click" />
+                        </StackPanel>
+                        <Grid>
+                        <StackPanel x:Name="TimerPanel" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <StackPanel x:Name="TimerSetup" Orientation="Horizontal">
+                                <local:TimeWheel x:Name="TimerWheel" FontSize="{DynamicResource TimerFont}" VerticalAlignment="Center"
+                                                 ToolTip="Click and type minutes and seconds, or scroll a digit" />
+                                <Button x:Name="StartButton" Style="{StaticResource TextButton}" Width="66" Margin="12,0,0,0" Background="White" Foreground="Black"
+                                        Content="Start" IsEnabled="False" Click="StartTimer_Click" />
+                            </StackPanel>
+                            <StackPanel x:Name="TimerRunning" Orientation="Horizontal">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="TimerText" FontSize="{DynamicResource TimerFont}" FontWeight="Bold" Foreground="#FFB340" HorizontalAlignment="Right" />
+                                    <TextBlock x:Name="TimerEnds" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" HorizontalAlignment="Right" />
+                                </StackPanel>
+                                <Button x:Name="PauseButton" Style="{StaticResource TextButton}" Width="66" Margin="12,0,0,0" Background="White" Foreground="Black" Content="Pause" Click="PauseTimer_Click" />
+                                <Button Style="{StaticResource TextButton}" Width="60" Margin="6,0,0,0" Content="Cancel" Click="CancelTimer_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                            <Grid x:Name="FocusPanel" VerticalAlignment="Center">
+                                <StackPanel x:Name="FocusSetup" Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <StackPanel>
+                                        <TextBlock Text="Work, minutes" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button x:Name="WorkLess" Style="{StaticResource IconButton}" Width="32" Height="32" Background="{StaticResource Tile}" Content="{local:IconOf minus, Size=13}" AutomationProperties.Name="Less work" Click="FocusStep_Click" />
+                                            <TextBlock x:Name="WorkText" FontSize="{DynamicResource TimerFont}" FontWeight="Bold" MinWidth="50" TextAlignment="Center" VerticalAlignment="Center" />
+                                            <Button x:Name="WorkMore" Style="{StaticResource IconButton}" Width="32" Height="32" Background="{StaticResource Tile}" Content="{local:IconOf plus, Size=13}" AutomationProperties.Name="More work" Click="FocusStep_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel Margin="14,0,14,0">
+                                        <TextBlock Text="Break, minutes" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button x:Name="BreakLess" Style="{StaticResource IconButton}" Width="32" Height="32" Background="{StaticResource Tile}" Content="{local:IconOf minus, Size=13}" AutomationProperties.Name="Shorter break" Click="FocusStep_Click" />
+                                            <TextBlock x:Name="BreakText" FontSize="{DynamicResource TimerFont}" FontWeight="Bold" MinWidth="50" TextAlignment="Center" VerticalAlignment="Center" />
+                                            <Button x:Name="BreakMore" Style="{StaticResource IconButton}" Width="32" Height="32" Background="{StaticResource Tile}" Content="{local:IconOf plus, Size=13}" AutomationProperties.Name="Longer break" Click="FocusStep_Click" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <Button x:Name="FocusStart" Style="{StaticResource TextButton}" Width="62" VerticalAlignment="Bottom" Background="White" Foreground="Black" Content="Start" Click="FocusStart_Click" />
+                                </StackPanel>
+                                <DockPanel x:Name="FocusRunning" Margin="8,0">
+                                    <Border x:Name="FocusTrack" DockPanel.Dock="Bottom" Height="6" CornerRadius="3" Margin="0,10,0,0" Background="{StaticResource Tile}">
+                                        <Border x:Name="FocusDone" CornerRadius="3" HorizontalAlignment="Left" Width="0" />
+                                    </Border>
+                                    <Button x:Name="FocusStop" DockPanel.Dock="Right" Style="{StaticResource TextButton}" Width="58" Margin="8,0,0,0" Content="Stop" Click="FocusStop_Click" />
+                                    <Button x:Name="FocusPause" DockPanel.Dock="Right" Style="{StaticResource TextButton}" MinWidth="66" Padding="14,0" Background="White" Foreground="Black" Content="Pause" Click="FocusPause_Click" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="FocusNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="FocusText" FontSize="{DynamicResource TimerFont}" FontWeight="Bold" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Grid>
+                        </Grid>
+                    </DockPanel>
+                </Grid>
+
+                <!-- Files dragged to the island. Each can be dragged out again. -->
+                <Grid x:Name="ShelfView">
+                    <DockPanel Margin="18,46,18,14">
+                        <DockPanel DockPanel.Dock="Bottom" Margin="4,8,0,0">
+                            <Button x:Name="ShelfClear" DockPanel.Dock="Right" Style="{StaticResource TextButton}" Width="58" Margin="8,0,0,0" Content="Clear" ToolTip="Takes them off the shelf. The files stay where they are." Click="ShelfClear_Click" />
+                            <Border x:Name="ShelfAll" DockPanel.Dock="Right" Background="White" CornerRadius="16" Height="32" Padding="13,0" Margin="8,0,0,0" Cursor="Hand" ToolTip="Press and drag to where all of them should go"
+                                    MouseLeftButtonDown="Shelf_Down" MouseMove="Shelf_Move">
+                                <TextBlock Text="Drag all" Foreground="Black" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="{DynamicResource TimeFont}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock x:Name="ShelfNote" FontSize="{DynamicResource TimeFont}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </DockPanel>
+                        <Grid>
+                            <TextBlock x:Name="ShelfEmpty" Text="Nothing here. Drag files to the top of the screen" FontSize="{DynamicResource BodyFont}" Foreground="{StaticResource Muted}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+                            <ScrollViewer x:Name="ShelfScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False" PreviewMouseWheel="Shelf_Wheel">
+                                <WrapPanel x:Name="ShelfFiles" />
+                            </ScrollViewer>
+                        </Grid>
                     </DockPanel>
                 </Grid>
 
@@ -500,6 +615,7 @@
                     </StackPanel>
                 </Grid>
             </Grid>
+        </Grid>
         </Grid>
     </Grid>
 </Window>
